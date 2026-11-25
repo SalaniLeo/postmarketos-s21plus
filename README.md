@@ -90,6 +90,11 @@ Files derived from other projects keep their project's license:
 
 Proprietary firmware is not distributed; `firmware-samsung-t2s` downloads it from its upstream location.
 
+## Contributors
+
+- [SalaniLeo](https://github.com/SalaniLeo): port author and maintainer, device testing
+- Claude (Anthropic): AI pair programmer for kernel and driver patches, packaging and documentation
+
 ## Credits
 
 - [andersabra/samsung-p3s-postmarket-port](https://github.com/andersabra/samsung-p3s-postmarket-port): the
