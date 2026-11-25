@@ -1,0 +1,77 @@
+#!/sbin/openrc-run
+# zram swap with Samsung LRU/idle writeback to the unused SUPER partition.
+# Samsung's zram only accepts a LOOP device as backing_dev (fallocate_block /
+# is_bdev_avail cast bd_disk->private_data to struct loop_device), so SUPER
+# holds ext4 with a sparse file, attached with losetup --direct-io.
+
+description="zram swap with flash writeback (SUPER)"
+
+: ${ZWB_PART:=/dev/disk/by-partlabel/super}
+: ${ZWB_LABEL:=t2s-zramwb}
+: ${ZWB_MNT:=/var/lib/t2s-zramwb}
+: ${ZWB_FILE_GB:=4}       # sparse zram writeback file (compressed data)
+: ${ZWB_SWAPFILE_GB:=5}   # plain swap behind zram (prio 100)
+# disksize: this kernel forces 4 GiB (CONFIG_ZRAM_SIZE_OVERRIDE) whatever is written
+: ${ZWB_DISKSIZE:=4G}
+: ${ZWB_ALGO:=zstd}
+
+command=/usr/local/sbin/t2s-zram-wbd
+command_background=yes
+pidfile=/run/t2s-zram-wbd.pid
+output_log=/var/log/t2s-zram-wbd.log
+error_log=/var/log/t2s-zram-wbd.log
+
+depend() {
+	need localmount
+	after postmarketos-zram-swap
+}
+
+start_pre() {
+	local part lab loop
+	part=$(readlink -f "$ZWB_PART") || return 1
+	lab=$(blkid -s LABEL -o value "$part" 2>/dev/null)
+	if [ "$lab" != "$ZWB_LABEL" ]; then
+		eerror "$part is not labelled $ZWB_LABEL; refusing (format it by hand once)"
+		return 1
+	fi
+	mkdir -p "$ZWB_MNT"
+	mountpoint -q "$ZWB_MNT" || mount -t ext4 -o noatime "$part" "$ZWB_MNT" || return 1
+	# Fresh sparse file every boot: old contents are meaningless after a reset.
+	rm -f "$ZWB_MNT/zram-wb.img"
+	truncate -s "${ZWB_FILE_GB}G" "$ZWB_MNT/zram-wb.img" || return 1
+	loop=$(losetup --direct-io=on -f --show "$ZWB_MNT/zram-wb.img") || return 1
+
+	if grep -q '^/dev/zram0 ' /proc/swaps; then
+		swapoff /dev/zram0 || return 1
+	fi
+	[ -e /sys/block/zram0 ] || modprobe zram num_devices=1
+	echo 1 > /sys/block/zram0/reset
+	echo "$ZWB_ALGO" > /sys/block/zram0/comp_algorithm
+	echo "$loop" > /sys/block/zram0/backing_dev || { losetup -d "$loop"; return 1; }
+	echo "$ZWB_DISKSIZE" > /sys/block/zram0/disksize || return 1
+	# init_lru_writeback enables a writeback budget of 0; lift it
+	echo 0 > /sys/block/zram0/writeback_limit_enable
+	mkswap /dev/zram0 >/dev/null && swapon -p 300 /dev/zram0 || return 1
+	sysctl -qw vm.page-cluster=0 vm.swappiness=180
+	local sf="$ZWB_MNT/swapfile"
+	if [ "$ZWB_SWAPFILE_GB" -gt 0 ]; then
+		if [ ! -f "$sf" ] || [ "$(stat -c %s "$sf")" -ne $((ZWB_SWAPFILE_GB << 30)) ]; then
+			rm -f "$sf"
+			fallocate -l "${ZWB_SWAPFILE_GB}G" "$sf" && chmod 600 "$sf" && mkswap "$sf" >/dev/null || ewarn "swapfile setup failed"
+		fi
+		grep -q "^$sf " /proc/swaps || swapon -p 100 "$sf" || ewarn "swapon $sf failed"
+	fi
+	einfo "zram0 $ZWB_DISKSIZE $ZWB_ALGO, writeback to $loop ($part)"
+}
+
+stop_post() {
+	local loop
+	loop=$(cat /sys/block/zram0/backing_dev 2>/dev/null)
+	swapoff "$ZWB_MNT/swapfile" 2>/dev/null
+	# Swap must come back to RAM before the backing file goes away.
+	swapoff /dev/zram0 2>/dev/null || { ewarn "swapoff zram0 failed; leaving writeback attached"; return 0; }
+	echo 1 > /sys/block/zram0/reset
+	case "$loop" in /dev/loop*) losetup -d "$loop" ;; esac
+	umount "$ZWB_MNT" 2>/dev/null
+	return 0
+}

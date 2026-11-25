@@ -1,0 +1,35 @@
+From be9e96504602a1b324d2d25087f183ddcf2f56d9 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 17:24:47 +0100
+Subject: [PATCH 19/20] panvk/v9: gl_ViewIndex and gl_Layer from the per-layer
+ sysval
+
+v9 JM replays layered and multiview draws once per layer and sets the
+layer_id sysval for each replay, but load_view_index (vertex and
+fragment) and the fragment load_layer_id were compiled to the FRAME_ARG
+preload, which on these jobs is not the view or layer index: every
+shader that used gl_ViewIndex saw the wrong view
+(dEQP-VK.multiview.index.*, clear_attachments, draw_indirect,
+input_instance). Lower both to the sysval on v9 as on v7.
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 78ab714..29b9e82 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -155,6 +155,10 @@ panvk_lower_sysvals(nir_builder *b, nir_instr *instr, void *data)
+    case nir_intrinsic_load_raw_vertex_offset:
+       val = load_sysval(b, graphics, bit_size, vs.raw_vertex_offset);
+       break;
++#endif
++#if PAN_ARCH < 10
++   /* v9 JM replays layered and multiview draws once per layer; the hardware
++    * layer (FRAME_ARG) of those jobs is not the view or layer index. */
+    case nir_intrinsic_load_layer_id:
+       assert(b->shader->info.stage == MESA_SHADER_FRAGMENT);
+       val = load_sysval(b, graphics, bit_size, layer_id);
+-- 
+2.56.1
+

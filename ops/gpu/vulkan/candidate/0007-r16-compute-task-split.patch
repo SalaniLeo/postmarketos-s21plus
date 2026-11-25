@@ -1,0 +1,117 @@
+r16 on top of r15 (0006): JM v9 compute jobs split the grid into per-core tasks (task axis/increment
+from per-core thread capacity, as CSF and gallium precomp do). Axis Z + increment 1 ran 2D dispatches on one core.
+
+--- a/src/panfrost/vulkan/panvk_cmd_dispatch.h
++++ b/src/panfrost/vulkan/panvk_cmd_dispatch.h
+@@ -110,7 +110,7 @@
+ 
+ #if PAN_ARCH == 9
+ void panvk_per_arch(jm_pack_compute_payload)(
+-   void *job, const struct panvk_shader_variant *cs, uint32_t wg_x,
++   struct panvk_cmd_buffer *cmdbuf, void *job, const struct panvk_shader_variant *cs, uint32_t wg_x,
+    uint32_t wg_y, uint32_t wg_z, uint64_t res_table, uint64_t fau,
+    uint64_t tsd, uint32_t fau_count);
+ #endif
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+@@ -99,13 +99,39 @@
+ 
+ /* A Valhall compute job's payload: workgroup size and count, and the shader environment. */
+ void
+-panvk_per_arch(jm_pack_compute_payload)(void *job,
++panvk_per_arch(jm_pack_compute_payload)(struct panvk_cmd_buffer *cmdbuf,
++                                        void *job,
+                                         const struct panvk_shader_variant *cs,
+                                         uint32_t wg_x, uint32_t wg_y,
+                                         uint32_t wg_z, uint64_t res_table,
+                                         uint64_t fau, uint64_t tsd,
+                                         uint32_t fau_count)
+ {
++   /* Split the grid into tasks of at most one core's thread capacity, as the
++    * CSF path and gallium's precomp do. Axis Z with increment 1 makes a 2D
++    * dispatch a single task, which runs on a single shader core. */
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   struct panvk_physical_device *phys_dev =
++      to_panvk_physical_device(dev->vk.physical);
++   const unsigned max_threads = pan_compute_max_thread_count(
++      &phys_dev->kmod.dev->props, cs->info.work_reg_count);
++   const uint32_t count[3] = {wg_x, wg_y, wg_z};
++   unsigned threads_per_task =
++      cs->cs.local_size.x * cs->cs.local_size.y * cs->cs.local_size.z;
++   unsigned task_axis = MALI_TASK_AXIS_X, task_increment = 1;
++
++   for (unsigned i = 0; i < 3; i++) {
++      if (threads_per_task * count[i] >= max_threads) {
++         task_increment = MAX2(max_threads / threads_per_task, 1);
++         break;
++      } else if (task_axis == MALI_TASK_AXIS_Z) {
++         task_increment = count[i];
++         break;
++      }
++      threads_per_task *= count[i];
++      task_axis++;
++   }
++
+    pan_section_pack(job, COMPUTE_JOB, PAYLOAD, cfg) {
+       cfg.workgroup_size_x = cs->cs.local_size.x;
+       cfg.workgroup_size_y = cs->cs.local_size.y;
+@@ -114,8 +140,8 @@
+       cfg.workgroup_count_y = wg_y;
+       cfg.workgroup_count_z = wg_z;
+       cfg.allow_merging_workgroups = cs->info.cs.allow_merging_workgroups;
+-      cfg.task_increment = 1;
+-      cfg.task_axis = MALI_TASK_AXIS_Z;
++      cfg.task_increment = task_increment;
++      cfg.task_axis = task_axis;
+       cfg.compute.resources = res_table;
+       cfg.compute.shader = panvk_priv_mem_dev_addr(cs->spd);
+       cfg.compute.thread_storage = tsd;
+@@ -225,7 +251,7 @@
+ #if PAN_ARCH >= 9
+    /* Indirect: the counts are patched in by panlib_indirect_dispatch. */
+    panvk_per_arch(jm_pack_compute_payload)(
+-      job.cpu, cs, indirect ? 1 : wg_count.x, indirect ? 1 : wg_count.y,
++      cmdbuf, job.cpu, cs, indirect ? 1 : wg_count.x, indirect ? 1 : wg_count.y,
+       indirect ? 1 : wg_count.z, cs_desc_state->res_table,
+       cmdbuf->state.compute.push_uniforms, tsd, cs->fau.total_count);
+ #else
+--- a/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
+@@ -1653,7 +1653,7 @@
+    struct pan_ptr gjob = panvk_cmd_alloc_desc(cmdbuf, COMPUTE_JOB);
+    if (!gjob.gpu)
+       return;
+-   panvk_per_arch(jm_pack_compute_payload)(gjob.cpu, gs, wg, 1, 1, gs_desc.res_table, gs_pu.gpu,
++   panvk_per_arch(jm_pack_compute_payload)(cmdbuf, gjob.cpu, gs, wg, 1, 1, gs_desc.res_table, gs_pu.gpu,
+                                            tls, gs->fau.total_count);
+    util_dynarray_append(&batch->jobs, gjob.cpu);
+    const unsigned gjob_id = pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_COMPUTE, true, false,
+@@ -1771,7 +1771,7 @@
+    struct pan_ptr job = panvk_cmd_alloc_desc(cmdbuf, COMPUTE_JOB);
+    if (!job.gpu)
+       return 0;
+-   panvk_per_arch(jm_pack_compute_payload)(job.cpu, v, wg_x, wg_y, 1, res_table, fau, tls,
++   panvk_per_arch(jm_pack_compute_payload)(cmdbuf, job.cpu, v, wg_x, wg_y, 1, res_table, fau, tls,
+                                            v->fau.total_count);
+    util_dynarray_append(&batch->jobs, job.cpu);
+    if (out)
+@@ -2207,7 +2207,7 @@
+          return;
+       struct pan_compute_dim dim = {PANVK_TESS_INDIRECT_GRID, 1, 1};
+       const uint64_t tls = panvk_per_arch(cmd_dispatch_prepare_tls)(cmdbuf, tcs, &dim, true);
+-      panvk_per_arch(jm_pack_compute_payload)(tcs_job.cpu, tcs, 1, 1, 1, tcs_rt, tcs_fau, tls,
++      panvk_per_arch(jm_pack_compute_payload)(cmdbuf, tcs_job.cpu, tcs, 1, 1, 1, tcs_rt, tcs_fau, tls,
+                                               tcs->fau.total_count);
+       util_dynarray_append(&batch->jobs, tcs_job.cpu);
+       dep = pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_COMPUTE, true, true, dep, 0, &tcs_job,
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
+@@ -64,7 +64,7 @@
+ 
+ #if PAN_ARCH >= 9
+    /* Precompiled kernels take no descriptors, only push uniforms. */
+-   panvk_per_arch(jm_pack_compute_payload)(job.cpu, shader, grid.count[0],
++   panvk_per_arch(jm_pack_compute_payload)(cmdbuf, job.cpu, shader, grid.count[0],
+                                            grid.count[1], grid.count[2], 0,
+                                            push_uniforms.gpu, tld,
+       DIV_ROUND_UP(BIFROST_PRECOMPILED_KERNEL_SYSVALS_SIZE + data_size, 8));

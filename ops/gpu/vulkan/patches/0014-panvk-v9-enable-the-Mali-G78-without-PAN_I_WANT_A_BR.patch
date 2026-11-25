@@ -1,0 +1,58 @@
+From 4759a6b54ae397f00034c8954817aa66680a2bc9 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 02:19:48 +0100
+Subject: [PATCH] panvk/v9: enable the Mali-G78 without
+ PAN_I_WANT_A_BROKEN_VULKAN_DRIVER, tag driverInfo
+
+The G78 (product 0x9202) on the panfrost DRM path passes t2svk-test, the CTS
+subset and a GTK4/Zink soak, so it can be registered as a system ICD. Other v9
+GPUs keep the opt-in. driverInfo gains "t2s-vulkan release|debug" so the build
+type is visible in vulkaninfo.
+---
+ src/panfrost/vulkan/panvk_physical_device.c    | 8 +++++++-
+ src/panfrost/vulkan/panvk_vX_physical_device.c | 8 +++++++-
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 8cbf98a..92852de 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -1000,9 +1000,15 @@ panvk_physical_device_init(struct panvk_physical_device *device,
+       goto fail;
+ 
+    switch (arch) {
++   case 9:
++      /* t2s: the Mali-G78 (product 0x9202) on the panfrost DRM path is
++       * tested (t2svk-test, CTS subset, GTK4/Zink soak); other v9 parts are not.
++       */
++      if ((device->kmod.dev->props.gpu_id >> 16) == 0x9202)
++         break;
++      FALLTHROUGH;
+    case 6:
+    case 7:
+-   case 9: /* t2s: v9 JM (Mali-G78) on the panfrost DRM path */
+    case 14:
+       if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+          result = panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index 3ab0fb7..87e33ca 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -1358,7 +1358,13 @@ panvk_per_arch(get_physical_device_properties)(
+ 
+    snprintf(properties->driverName, VK_MAX_DRIVER_NAME_SIZE, "panvk");
+    snprintf(properties->driverInfo, VK_MAX_DRIVER_INFO_SIZE,
+-            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1);
++            "Mesa " PACKAGE_VERSION MESA_GIT_SHA1 " t2s-vulkan"
++#ifdef NDEBUG
++            " release"
++#else
++            " debug"
++#endif
++            );
+ 
+    /* VK_EXT_physical_device_drm */
+    if (device->drm.primary_rdev) {
+-- 
+2.56.1
+

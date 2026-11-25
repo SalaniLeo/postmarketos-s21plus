@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Steam (gamescope)
+Comment=Steam Big Picture in gamescope without the desktop (more RAM for games)
+Exec=/usr/local/bin/t2s-steam-gamescope-session
+TryExec=/usr/local/bin/t2s-steam-gamescope-session
+Type=Application
+DesktopNames=gamescope

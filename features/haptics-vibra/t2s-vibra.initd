@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+# Galaxy S21+ haptics: uinput force-feedback shim so feedbackd can vibrate the CS40L25A motor.
+# Only runs when the driver reports that its DSP firmware was loaded (otherwise writes to
+# /sys/class/timed_output/vibrator/* would reach a driver without firmware).
+name="t2s-vibra"
+description="Expose the S21+ vibrator to feedbackd (uinput FF shim)"
+supervisor="supervise-daemon"
+command="/usr/libexec/t2s-vibrad"
+command_args="${T2S_VIBRA_ARGS:--m 2000 -x 3000 -l 40}"
+respawn_delay=2
+respawn_max=5
+respawn_period=600
+
+depend() {
+	need localmount
+	after modules udev-postmount
+	before tinydm display-manager
+}
+
+start_pre() {
+	if [ "${T2S_VIBRA:-yes}" != "yes" ]; then
+		eerror "disabled in /etc/conf.d/t2s-vibra"
+		return 1
+	fi
+	if [ ! -c /dev/uinput ]; then
+		modprobe uinput 2>/dev/null
+		[ -c /dev/uinput ] || { eerror "no /dev/uinput"; return 1; }
+	fi
+	# the driver prints "Firmware revision x.y.z" once the haptic DSP booted
+	if ! { dmesg 2>/dev/null; cat /var/log/dmesg 2>/dev/null; } | grep -q "cs40l2x 0-0040: Firmware revision"; then
+		eerror "cs40l2x haptic firmware not loaded (see /usr/share/doc/t2s-features/haptics-vibra), not starting"
+		return 1
+	fi
+	[ -w /sys/class/timed_output/vibrator/enable ] || { eerror "no timed_output vibrator"; return 1; }
+}

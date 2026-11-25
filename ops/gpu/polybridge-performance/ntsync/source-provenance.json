@@ -1,0 +1,14 @@
+{
+  "driver": {
+    "version": "Linux v6.14",
+    "sha256": "2fb92d6befb6a67cfba3ccab51bd65bc313994fe5c20c1223d3b79cb74129e45"
+  },
+  "uapi": {
+    "version": "Linux v6.14",
+    "sha256": "006437ee52a3e04f921df77081eb5c21c44c71f598b10ac534c6ef9e78296262"
+  },
+  "selftest": {
+    "version": "Linux v6.14",
+    "sha256": "fe18dff484db066b198250b97f3cf4985d4c6cdbe4e95e44991f102bf1aabc63"
+  }
+}

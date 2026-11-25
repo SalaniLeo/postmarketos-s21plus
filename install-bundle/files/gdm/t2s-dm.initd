@@ -1,0 +1,31 @@
+#!/sbin/openrc-run
+# /etc/init.d/t2s-dm (GM10, simplified GM16): display-manager entry for samsung-t2s. Starts gdm only (greetd/Phosh removed),
+# then launches t2s-dm-guard (detached watchdog: one gdm restart on failure, else log + leave system up).
+description="t2s display manager (gdm)"
+GUARD=/usr/local/sbin/t2s-dm-guard
+
+depend() {
+	need dbus localmount
+	use elogind
+	after elogind
+	provide display-manager
+}
+
+start() {
+	ebegin "t2s-dm: starting gdm"
+	/etc/init.d/gdm start >/dev/null 2>&1
+	eend $?
+	[ -x "$GUARD" ] && nohup setsid "$GUARD" watch </dev/null >/dev/null 2>&1 &
+	return 0
+}
+
+stop() {
+	ebegin "t2s-dm: stopping gdm"
+	/etc/init.d/gdm stop >/dev/null 2>&1
+	eend 0
+}
+
+status() {
+	if /etc/init.d/gdm status >/dev/null 2>&1; then einfo "status: gdm"; return 0; fi
+	eerror "status: gdm not running"; return 3
+}

@@ -1,0 +1,8 @@
+#version 450
+layout(local_size_x = 32) in;
+layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 0, binding = 2) buffer Out { vec4 res[]; };
+void main() {
+   uvec2 p = gl_GlobalInvocationID.xy;
+   res[p.y * 32u + p.x] = texelFetch(tex, ivec2(p), 0);
+}

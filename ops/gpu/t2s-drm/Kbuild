@@ -1,0 +1,2 @@
+obj-m := t2s_drm.o
+ccflags-y += -I$(srctree)/drivers/video/fbdev/exynos/dpu30 -I$(srctree)/drivers/video/fbdev/exynos/panel

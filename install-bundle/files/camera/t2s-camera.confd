@@ -1,0 +1,2 @@
+# /etc/conf.d/t2s-camera: yes = load the camera modules at boot (guarded, see /etc/init.d/t2s-camera)
+T2S_CAMERA=yes

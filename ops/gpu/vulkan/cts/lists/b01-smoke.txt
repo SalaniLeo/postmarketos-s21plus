@@ -1,0 +1,8 @@
+dEQP-VK.api.smoke.asm_triangle
+dEQP-VK.api.smoke.asm_triangle_no_opname
+dEQP-VK.api.smoke.compute
+dEQP-VK.api.smoke.create_sampler
+dEQP-VK.api.smoke.create_shader
+dEQP-VK.api.smoke.transfer
+dEQP-VK.api.smoke.triangle
+dEQP-VK.api.smoke.unused_resolve_attachment

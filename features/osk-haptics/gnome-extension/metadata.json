@@ -1,0 +1,7 @@
+{
+  "uuid": "t2s-osk-haptics@local",
+  "name": "OSK haptics",
+  "description": "Vibrate via feedbackd on on-screen keyboard presses",
+  "shell-version": ["48"],
+  "version": 1
+}

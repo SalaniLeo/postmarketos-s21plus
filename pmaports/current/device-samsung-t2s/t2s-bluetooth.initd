@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# Galaxy S21+ (t2s) Bluetooth: BCM4375B1 on UART ttySAC1. Powers the chip through the bcm43xx
+# rfkill switch, attaches it with btattach (hci_uart Broadcom protocol; the kernel loads
+# brcm/BCM.hcd) and unblocks the hci0 rfkill switch that appears once it is up.
+
+name="t2s-bluetooth"
+description="Attach the S21+ Bluetooth chip to the HCI UART driver"
+
+command="/usr/bin/btattach"
+command_args="-B /dev/ttySAC1 -P bcm -S 115200"
+supervisor="supervise-daemon"
+
+depend() {
+	need dev localmount
+	after modules rfkill
+	before bluetooth
+}
+
+start_pre() {
+	rfkill unblock bluetooth
+}
+
+start_post() {
+	# hci0 shows up after the patch RAM download (~20 s); unblock it once it exists
+	( for i in $(seq 1 60); do
+		[ -e /sys/class/bluetooth/hci0 ] && { sleep 1; rfkill unblock bluetooth; exit 0; }
+		sleep 1
+	done ) &
+}

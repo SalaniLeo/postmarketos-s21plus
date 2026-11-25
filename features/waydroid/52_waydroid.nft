@@ -1,0 +1,6 @@
+# Waydroid DHCP/DNS on its private bridge, plus IPv4 forwarding to Wi-Fi.
+# Existing established/related forwarding rule handles return traffic;
+# Waydroid's own lxc table already supplies masquerading.
+add rule inet filter input iifname "waydroid0" udp dport { 53, 67 } counter accept comment "Waydroid DHCP and DNS"
+add rule inet filter input iifname "waydroid0" ip saddr 192.168.240.0/24 tcp dport 53 counter accept comment "Waydroid DNS over TCP"
+add rule inet filter forward iifname "waydroid0" oifname "wlan0" ip saddr 192.168.240.0/24 counter accept comment "Waydroid Internet via Wi-Fi"

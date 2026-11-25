@@ -1,0 +1,41 @@
+#!/bin/sh
+# /usr/local/sbin/t2s-dm-guard (GM10, rewritten GM16 after Phosh/greetd removal): boot guard for gdm on samsung-t2s.
+#   t2s-dm-guard watch    detached watchdog (started by t2s-dm start_post AND /etc/local.d/t2s-dm-guard.start;
+#                         single instance via /run/t2s-dm-guard.pid). Waits up to T2S_GUARD_TIMEOUT (120 s) for
+#                         gdm + a gnome-shell (greeter or user session). If not: `rc-service gdm restart` ONCE and waits
+#                         again. Still failing: logs to /var/log/t2s-dm-guard.log and leaves the system up (ssh works).
+#                         No greetd fallback (removed), no reboot loop, no flag.
+#   t2s-dm-guard check    print state once
+# Test mode: T2S_GUARD_DRY=1 only logs what it would do; T2S_GUARD_FAKE=1 pretends gdm never comes up (timeout 3 s).
+STATE=/var/lib/t2s-dm-guard; LOG=/var/log/t2s-dm-guard.log; PIDF=/run/t2s-dm-guard.pid
+TIMEOUT=${T2S_GUARD_TIMEOUT:-120}
+[ -n "$T2S_GUARD_FAKE" ] && TIMEOUT=3
+mkdir -p "$STATE"
+log() { echo "$(date '+%F %T') [$$] $*" >> "$LOG"; echo "$*" >&2; }
+run() { if [ -n "$T2S_GUARD_DRY" ]; then log "DRY: $*"; else log "+ $*"; "$@" >> "$LOG" 2>&1; fi; }
+
+gdm_ok() {
+	[ -n "$T2S_GUARD_FAKE" ] && return 1
+	pidof gdm >/dev/null 2>&1 || return 1
+	pidof gnome-shell >/dev/null 2>&1 || return 1
+	return 0
+}
+dm_state() { echo "gdm=$(pidof gdm | tr '\n' ' ')gnome-shell=$(pidof gnome-shell | tr '\n' ' ')"; }
+wait_gdm() { i=0; while [ $i -lt "$TIMEOUT" ]; do gdm_ok && { log "$1 OK after ~${i}s: $(dm_state)"; return 0; }; sleep 2; i=$((i + 2)); done; return 1; }
+
+case "$1" in
+check) dm_state; exit 0 ;;
+watch)
+	if [ -f "$PIDF" ] && kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null; then log "already running ($(cat $PIDF))"; exit 0; fi
+	echo $$ > "$PIDF"
+	trap 'rm -f $PIDF' EXIT
+	log "watching gdm (timeout ${TIMEOUT}s, dry=${T2S_GUARD_DRY:-0}, fake=${T2S_GUARD_FAKE:-0})"
+	wait_gdm "gdm" && exit 0
+	log "gdm failed ($(dm_state)): restarting gdm once"
+	run rc-service gdm restart
+	wait_gdm "gdm after restart" && exit 0
+	log "GDM STILL FAILING after one restart ($(dm_state)); leaving the system up for ssh, no further action"
+	exit 1
+	;;
+*) echo "usage: $0 watch|check" >&2; exit 1 ;;
+esac

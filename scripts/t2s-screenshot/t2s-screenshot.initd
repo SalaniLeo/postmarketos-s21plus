@@ -1,0 +1,36 @@
+#!/sbin/openrc-run
+# Volume-Down + Power = screenshot (see /usr/libexec/t2s-screenshot-keys)
+
+name="t2s-screenshot"
+description="Volume-Down + Power takes a screenshot"
+
+command="/usr/libexec/t2s-screenshot-keys"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/${RC_SVCNAME}.log"
+error_log="/var/log/${RC_SVCNAME}.log"
+
+depend() {
+	need localmount
+	after udev udev-settle modules t2s-display t2s-drm elogind
+}
+
+start_pre() {
+	if [ "${T2S_SCREENSHOT:-yes}" = no ]; then
+		einfo "disabled in /etc/conf.d/t2s-screenshot"
+		return 1
+	fi
+	# Boot guard: the daemon removes the counter once it has run healthily for 15 s.
+	# Three starts in a row that never got there (the phone went down meanwhile)
+	# disable the service until /var/lib/t2s-screenshot/pending is removed.
+	mkdir -p /var/lib/t2s-screenshot
+	local n=0
+	[ -r /var/lib/t2s-screenshot/pending ] && n=$(cat /var/lib/t2s-screenshot/pending 2>/dev/null)
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	if [ "$n" -ge 3 ]; then
+		eerror "3 starts without a healthy run: not starting (rm /var/lib/t2s-screenshot/pending to retry)"
+		return 1
+	fi
+	echo $((n + 1)) > /var/lib/t2s-screenshot/pending
+	sync
+}

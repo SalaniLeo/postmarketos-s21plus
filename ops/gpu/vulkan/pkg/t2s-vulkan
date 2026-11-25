@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run one command with the experimental PanVK driver for the Mali-G78 (Galaxy S21+).
+# Opt-in only: nothing is registered system-wide; only this command and its children see the ICD.
+if [ $# -eq 0 ]; then
+	echo "usage: t2s-vulkan COMMAND [ARGS...]   e.g. t2s-vulkan vulkaninfo --summary" >&2
+	exit 2
+fi
+export VK_ICD_FILENAMES=/usr/share/t2s-vulkan/icd.json
+export VK_DRIVER_FILES=/usr/share/t2s-vulkan/icd.json
+export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+exec "$@"

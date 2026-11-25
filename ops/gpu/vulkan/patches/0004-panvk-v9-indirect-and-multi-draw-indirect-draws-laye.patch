@@ -1,0 +1,552 @@
+From e3439d9ec885873b75c3f7c9b78cf70bee2605d1 Mon Sep 17 00:00:00 2001
+From: samsung-t2s port <t2s-port@example.invalid>
+Date: Tue, 17 Nov 2026 14:24:10 +0100
+Subject: [PATCH 4/6] panvk/v9: indirect and multi-draw indirect draws, layered
+ rendering, multiview
+
+- vkCmdDraw[Indexed]Indirect were empty stubs. A new libpan kernel
+  (panlib_draw_indirect_v9) patches the recorded MALLOC_VERTEX job (type,
+  index count, base vertex, instance count, index address), the
+  first_vertex/base_instance FAUs and the per-instance attribute offsets
+  from the indirect command. The job is recorded as MALLOC_VERTEX so it stays
+  in the tiler chain; empty draws become NULL jobs.
+- multiDrawIndirect: drawCount is known when recording, so each command is
+  replayed as its own draw and gl_DrawID comes from a new v9 sysval.
+  maxDrawIndirectCount = 65535 (spec minimum). drawIndirectCount stays off.
+- Layered rendering and multiview only encoded layer 0. Replay each draw per
+  layer like Bifrost, with per-layer push uniforms and tiler context. Draws
+  whose vertex shader does not write gl_Layer only go to layer 0.
+- The FBD internal layer index must be 0 with one single-layer tiler context
+  per layer (set layer_offset); otherwise the fragment job read a polygon
+  list outside the context and faulted.
+- Direct draws ignored firstInstance for per-instance attributes
+  (vi.base_instance was never set) and firstIndex (index address).
+---
+ src/panfrost/libpan/draw_helper.cl            |  61 +++++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c  |  19 +-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c    | 218 ++++++++++++++++--
+ src/panfrost/vulkan/panvk_cmd_draw.h          |   5 +-
+ src/panfrost/vulkan/panvk_shader.h            |   7 +-
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c       |   4 +-
+ .../vulkan/panvk_vX_physical_device.c         |   7 +-
+ src/panfrost/vulkan/panvk_vX_shader.c         |   7 +
+ 8 files changed, 292 insertions(+), 36 deletions(-)
+
+diff --git a/src/panfrost/libpan/draw_helper.cl b/src/panfrost/libpan/draw_helper.cl
+index a61aa32..cf62500 100644
+--- a/src/panfrost/libpan/draw_helper.cl
++++ b/src/panfrost/libpan/draw_helper.cl
+@@ -642,3 +642,64 @@ panlib_draw_index_minmax_search_helper(global uint8_t *index_buffer_ptr,
+ }
+ 
+ #endif
++
++#if PAN_ARCH == 9
++/* Valhall v9 Job Manager indirect draw: patch one MALLOC_VERTEX job, the
++ * vertex shader's first_vertex/base_instance FAUs and the per-instance
++ * attribute descriptors from a VkDrawIndirectCommand (index_size == 0) or a
++ * VkDrawIndexedIndirectCommand. Every store is an assignment so a command
++ * buffer can be submitted again. The job is recorded as NOT_STARTED and only
++ * becomes a MALLOC_VERTEX (or NULL) job here. */
++KERNEL(1)
++panlib_draw_indirect_v9(constant uint32_t *cmd, uint64_t index_buffer,
++                        global uint32_t *job,
++                        global uint32_t *first_vertex_sysval,
++                        global uint32_t *base_instance_sysval,
++                        global uint32_t *attribs,
++                        constant uint32_t *attrib_base_offsets,
++                        uint32_t index_size, uint32_t attrib_mask)
++{
++   const bool indexed = index_size != 0;
++   const uint32_t count = cmd[0];
++   const uint32_t instances = cmd[1];
++   const uint32_t first_index = indexed ? cmd[2] : 0;
++   const int32_t vertex_offset = (int32_t)cmd[indexed ? 3 : 2];
++   const uint32_t first_instance = cmd[indexed ? 4 : 3];
++   const bool noop = count == 0 || instances == 0;
++
++   /* Job header word 4, bits 1..7: job type */
++   uint32_t type = noop ? MALI_JOB_TYPE_NULL : MALI_JOB_TYPE_MALLOC_VERTEX;
++   job[4] = (job[4] & ~(0x7fu << 1)) | (type << 1);
++   if (noop)
++      return;
++
++   global uint32_t *prim =
++      job + pan_section_offset(MALLOC_VERTEX_JOB, PRIMITIVE) / 4;
++   prim[1] = vertex_offset; /* Base vertex offset */
++   prim[3] = count;         /* Index count */
++
++   job[pan_section_offset(MALLOC_VERTEX_JOB, INSTANCE_COUNT) / 4] = instances;
++
++   if (indexed) {
++      uint64_t addr = index_buffer + (uint64_t)first_index * index_size;
++      global uint32_t *indices =
++         job + pan_section_offset(MALLOC_VERTEX_JOB, INDICES) / 4;
++      indices[0] = (uint32_t)addr;
++      indices[1] = (uint32_t)(addr >> 32);
++   }
++
++   if (first_vertex_sysval)
++      *first_vertex_sysval = vertex_offset;
++   if (base_instance_sysval)
++      *base_instance_sysval = first_instance;
++
++   /* Attribute descriptor: offset in word 2, stride in word 4 */
++   for (uint32_t i = 0; i < 32; i++) {
++      if (!(attrib_mask & BITFIELD_BIT(i)))
++         continue;
++
++      global uint32_t *a = attribs + i * (pan_size(ATTRIBUTE) / 4);
++      a[2] = attrib_base_offsets[i] + first_instance * a[4];
++   }
++}
++#endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 19c0836..6e37227 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -181,7 +181,8 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+ 
+          fbd_info.layer = layer_id;
+          fbd_info.frame_shaders = fs;
+-         fbd_info.frame_shaders.dcd_pointer += layer_id * 3 * pan_size(DRAW);
++         if (fbd_info.frame_shaders.dcd_pointer)
++            fbd_info.frame_shaders.dcd_pointer += layer_id * 3 * pan_size(DRAW);
+ 
+          const struct pan_fb_descs fb_descs = {
+             .fbd = fbd.cpu,
+@@ -317,10 +318,18 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
+    }
+ 
+ out_set_layer_ctx:
+-   if (PAN_ARCH >= 9)
+-      batch->tiler.ctx.valhall.desc = tiler_desc;
+-   else
+-      batch->tiler.ctx.bifrost.desc = tiler_desc;
++#if PAN_ARCH >= 9
++   /* JM keeps one single-layer tiler context per layer. Primitives always
++    * land in polygon list 0 of their layer's context, so the FBD must use
++    * internal layer index 0: pan_emit_fb_desc() computes it as
++    * layer - layer_offset. A non-zero index made the fragment job read a
++    * polygon list outside the context (GPU page fault on layered and
++    * multiview render passes). */
++   batch->tiler.ctx.valhall.desc = tiler_desc;
++   batch->tiler.ctx.valhall.layer_offset = layer_idx;
++#else
++   batch->tiler.ctx.bifrost.desc = tiler_desc;
++#endif
+ 
+    return VK_SUCCESS;
+ }
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index a03b7ca..a7c7662 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2695,7 +2695,12 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+    }
+ 
+    pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, INDICES, cfg) {
+-      cfg.address = draw->info.index.buffer_dev_addr;
++      /* firstIndex is applied here; indirect draws patch the address. */
++      cfg.address = draw->info.index.index_size
++                       ? draw->info.index.buffer_dev_addr +
++                            (uint64_t)draw->info.index.offset *
++                               draw->info.index.index_size
++                       : 0;
+    }
+ 
+    VkResult result = panvk_emit_fs_draw_v9(
+@@ -2737,7 +2742,8 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+ }
+ 
+ static VkResult
+-prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
++prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw,
++                uint32_t layer_count)
+ {
+    struct panvk_batch *batch = cmdbuf->cur_batch;
+    const struct panvk_shader_variant *vs =
+@@ -2748,10 +2754,9 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+       &cmdbuf->vk.dynamic_graphics_state.rs;
+    VkResult result;
+ 
+-   /* Same job-index guard as the Bifrost path, minus the copy-descriptor
+-    * pilot job: v9 has none, and one draw is a single MALLOC_VERTEX job. */
+-   if (batch->vtc_jc.job_index + cmdbuf->state.gfx.render.layer_count >=
+-       UINT16_MAX) {
++   /* Job-index guard: a draw is one MALLOC_VERTEX job per layer, plus one
++    * indirect helper job per layer for indirect draws. */
++   if (batch->vtc_jc.job_index + 2 * layer_count + 2 >= UINT16_MAX) {
+       panvk_per_arch(cmd_close_batch)(cmdbuf);
+       batch = panvk_per_arch(cmd_open_batch)(cmdbuf);
+    }
+@@ -2804,6 +2809,12 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+    if (result != VK_SUCCESS)
+       return result;
+ 
++   /* emit_vs_attrib() folds the base instance into the per-instance
++    * attribute offsets. Indirect draws do not know it yet: they are recorded
++    * with 0 and the helper kernel rebases those descriptors on the GPU. */
++   cmdbuf->state.gfx.vi.base_instance =
++      draw->info.indirect.buffer_dev_addr ? 0 : draw->info.instance.base;
++
+    /* Driver sets + resource tables for both stages. */
+    result = prepare_gfx_desc(cmdbuf);
+    if (result != VK_SUCCESS)
+@@ -2832,6 +2843,28 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+ 
+    panvk_per_arch(cmd_prepare_draw_sysvals)(cmdbuf, &draw->info, fs);
+ 
++   return VK_SUCCESS;
++}
++
++/* Per-layer part of a draw: push uniforms (they carry layer_id), the layer's
++ * tiler context and the MALLOC_VERTEX job. Layered rendering and multiview
++ * replay the draw once per layer like the Bifrost path; the vertex shader
++ * discards primitives whose gl_Layer is not the layer being drawn
++ * (lower_layer_writes in panvk_vX_shader.c). */
++static VkResult
++prepare_draw_layer_v9(struct panvk_cmd_buffer *cmdbuf,
++                      struct panvk_draw_data *draw, uint32_t layer)
++{
++   struct panvk_batch *batch = cmdbuf->cur_batch;
++   const struct panvk_shader_variant *vs =
++      panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader);
++   const struct panvk_shader_variant *fs =
++      panvk_shader_only_variant(get_fs(cmdbuf));
++   VkResult result;
++
++   draw->info.layer_id = layer;
++   cmdbuf->state.gfx.sysvals.layer_id = layer;
++
+    struct pan_ptr vs_push_uniforms;
+    result = panvk_per_arch(cmd_prepare_gfx_push_uniforms)(cmdbuf, vs,
+                                                           &vs_push_uniforms, 1);
+@@ -2848,10 +2881,7 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+       cmdbuf->state.gfx.fs.push_uniforms = fs_push_uniforms.gpu;
+    }
+ 
+-   /* TODO(v9): multi-layer rendering. Only layer 0 is encoded for now, so a
+-    * layered render pass renders just its first layer instead of silently
+-    * producing a wrong result for all of them. */
+-   result = panvk_per_arch(cmd_prepare_tiler_context)(cmdbuf, 0);
++   result = panvk_per_arch(cmd_prepare_tiler_context)(cmdbuf, layer);
+    if (result != VK_SUCCESS)
+       return result;
+ 
+@@ -2860,41 +2890,143 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+    return panvk_draw_prepare_malloc_vertex_job(cmdbuf, draw);
+ }
+ 
++/* Queue the helper kernel that patches the MALLOC_VERTEX job just prepared
++ * for this layer from the indirect command, and return its job index. */
++static uint32_t
++emit_indirect_helper_v9(struct panvk_cmd_buffer *cmdbuf,
++                        struct panvk_draw_data *draw, bool rebase_attribs)
++{
++   struct panvk_batch *batch = cmdbuf->cur_batch;
++   const struct panvk_shader_variant *vs =
++      panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader);
++   const struct vk_dynamic_graphics_state *dyns =
++      &cmdbuf->vk.dynamic_graphics_state;
++   const struct vk_vertex_input_state *vi = dyns->vi;
++   uint64_t vs_fau = cmdbuf->state.gfx.vs.push_uniforms;
++   uint32_t attrib_mask = 0;
++   uint64_t base_offsets = 0;
++
++   if (rebase_attribs) {
++      u_foreach_bit(i, vi->attributes_valid) {
++         const struct vk_vertex_binding_state *binding =
++            &vi->bindings[vi->attributes[i].binding];
++
++         if (binding->input_rate == VK_VERTEX_INPUT_RATE_INSTANCE &&
++             dyns->vi_binding_strides[vi->attributes[i].binding] != 0)
++            attrib_mask |= BITFIELD_BIT(i);
++      }
++   }
++
++   if (attrib_mask) {
++      struct pan_ptr offs = panvk_cmd_alloc_dev_mem(
++         cmdbuf, desc, MAX_VS_ATTRIBS * sizeof(uint32_t), sizeof(uint32_t));
++      if (!offs.gpu)
++         return 0;
++
++      uint32_t *o = offs.cpu;
++      for (uint32_t i = 0; i < MAX_VS_ATTRIBS; i++)
++         o[i] = (attrib_mask & BITFIELD_BIT(i)) ? vi->attributes[i].offset : 0;
++      base_offsets = offs.gpu;
++   }
++
++   const struct panlib_draw_indirect_v9_args args = {
++      .cmd = draw->info.indirect.buffer_dev_addr,
++      .index_buffer = draw->info.index.buffer_dev_addr,
++      .job = draw->jobs.idvs.gpu,
++      .first_vertex_sysval =
++         vs_fau && shader_uses_sysval(vs, graphics, vs.first_vertex)
++            ? vs_fau + shader_remapped_sysval_offset(
++                          vs, sysval_offset(graphics, vs.first_vertex))
++            : 0,
++      .base_instance_sysval =
++         vs_fau && shader_uses_sysval(vs, graphics, vs.base_instance)
++            ? vs_fau + shader_remapped_sysval_offset(
++                          vs, sysval_offset(graphics, vs.base_instance))
++            : 0,
++      .attribs = attrib_mask
++                    ? cmdbuf->state.gfx.vs.desc.driver_set.dev_addr
++                    : 0,
++      .attrib_base_offsets = base_offsets,
++      .index_size = draw->info.index.index_size,
++      .attrib_mask = attrib_mask,
++   };
++
++   struct panvk_precomp_ctx precomp_ctx = panvk_per_arch(precomp_cs)(cmdbuf);
++   panlib_draw_indirect_v9_struct(&precomp_ctx, panlib_1d(1),
++                                  PANLIB_BARRIER_JM_SUPPRESS_PREFETCH, args);
++   return batch->vtc_jc.job_index;
++}
++
+ static void
+ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                   struct panvk_draw_data *draw)
+ {
+    const struct panvk_shader_variant *vs =
+       panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader);
+-   struct panvk_batch *batch = cmdbuf->cur_batch;
++   const bool indirect = draw->info.indirect.buffer_dev_addr != 0;
+ 
+    /* If there's no vertex shader, we can skip the draw. On v9 the vertex
+-    * program is an SPD, not an RSD. */
+-   /* PATCH v9: sepasang dengan fix di panvk_emit_vs_position_v9 --
+-    * cek alokasi harus ikut topology juga, bukan selalu pos_triangles,
+-    * kalau tidak draw titik (MESA_PRIM_POINTS) selalu di-skip diam-diam
+-    * walau shadernya valid (dialokasikan di slot pos_points, bukan
+-    * pos_triangles). */
++    * program is an SPD, and points use their own position variant. */
+    const bool pos_spd_alloc = draw->info.prim == MESA_PRIM_POINTS
+                                  ? panvk_priv_mem_check_alloc(vs->spds.pos_points)
+                                  : panvk_priv_mem_check_alloc(vs->spds.pos_triangles);
+    if (!pos_spd_alloc)
+       return;
+ 
+-   assert(batch);
++   assert(cmdbuf->cur_batch);
+ 
+    /* Needs to be done before get_fs() is called because it depends on
+     * fs.required being initialized. */
+    cmdbuf->state.gfx.fs.required =
+       fs_required(&cmdbuf->state.gfx, &cmdbuf->vk.dynamic_graphics_state);
+ 
+-   if (prepare_draw_v9(cmdbuf, draw) != VK_SUCCESS)
++   /* Without multiview, a vertex shader that does not write gl_Layer renders
++    * to layer 0 only. Shaders that write it load the layer_id sysval after
++    * lower_layer_writes, so that is what tells the two cases apart. */
++   uint32_t view_mask = cmdbuf->state.gfx.render.view_mask;
++   uint32_t layer_count =
++      view_mask ? util_bitcount(view_mask)
++      : shader_uses_sysval(vs, graphics, layer_id)
++         ? cmdbuf->state.gfx.render.layer_count
++         : 1;
++
++   if (prepare_draw_v9(cmdbuf, draw, layer_count) != VK_SUCCESS)
+       return;
+ 
+-   pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_MALLOC_VERTEX, false, false, 0,
+-                  0, &draw->jobs.idvs, false);
++   /* prepare_draw_v9() may have split the batch. */
++   struct panvk_batch *batch = cmdbuf->cur_batch;
++   assert(view_mask == 0 || util_bitcount(view_mask) <= batch->fb.layer_count);
++
++   for (uint32_t i = 0; i < layer_count; i++) {
++      const uint32_t layer = view_mask ? u_bit_scan(&view_mask) : i;
++
++      if (prepare_draw_layer_v9(cmdbuf, draw, layer) != VK_SUCCESS)
++         return;
++
++      if (indirect) {
++         /* All layers share the driver set, rebase its attributes once. */
++         uint32_t helper = emit_indirect_helper_v9(cmdbuf, draw, i == 0);
++         if (!helper)
++            return;
++
++         /* Recorded as MALLOC_VERTEX so it joins the tiler job chain (draw
++          * order); the helper turns it into a NULL job for empty draws. */
++         pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_MALLOC_VERTEX, false,
++                        false, helper, 0, &draw->jobs.idvs, false);
++      } else {
++         pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_MALLOC_VERTEX, false,
++                        false, 0, 0, &draw->jobs.idvs, false);
++      }
++   }
+ 
+    clear_dirty_after_draw(cmdbuf);
++
++   /* Long chains of indirect draws can hit the kernel job timeout; split
++    * them like the Bifrost path does. */
++   if (indirect && batch->vtc_jc.job_index > 5 * 1024) {
++      panvk_per_arch(cmd_close_batch)(cmdbuf);
++      panvk_per_arch(cmd_open_batch)(cmdbuf);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -2957,12 +3089,30 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+    panvk_cmd_draw_v9(cmdbuf, &draw);
+ }
+ 
++/* multiDrawIndirect: drawCount is known when recording, so each command
++ * becomes its own patched draw with gl_DrawID passed as a sysval. */
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdDrawIndirect)(VkCommandBuffer commandBuffer, VkBuffer _buffer,
+                                 VkDeviceSize offset, uint32_t drawCount,
+                                 uint32_t stride)
+ {
+-   /* TODO v9: belum diimplementasikan. */
++   VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
++   VK_FROM_HANDLE(panvk_buffer, buffer, _buffer);
++
++   for (uint32_t i = 0; i < drawCount; i++) {
++      struct panvk_draw_data draw = {
++         .info = {
++            .indirect.buffer_dev_addr =
++               panvk_buffer_gpu_ptr(buffer, offset + (uint64_t)i * stride),
++            .indirect.draw_count = 1,
++            .indirect.stride = stride,
++            .prim = panvk_get_client_prim(cmdbuf),
++            .draw_id = i,
++         },
++      };
++
++      panvk_cmd_draw_v9(cmdbuf, &draw);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -2970,7 +3120,29 @@ panvk_per_arch(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
+                                        VkBuffer _buffer, VkDeviceSize offset,
+                                        uint32_t drawCount, uint32_t stride)
+ {
+-   /* TODO v9: belum diimplementasikan. */
++   VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
++   VK_FROM_HANDLE(panvk_buffer, buffer, _buffer);
++
++   /* No nullDescriptor on JM: a null index buffer is only valid for an
++    * empty draw, same as the Bifrost path. */
++   if (cmdbuf->state.gfx.ib.size == 0)
++      return;
++
++   for (uint32_t i = 0; i < drawCount; i++) {
++      struct panvk_draw_data draw = {
++         .info = {
++            .index = panvk_draw_info_index(cmdbuf, 0),
++            .indirect.buffer_dev_addr =
++               panvk_buffer_gpu_ptr(buffer, offset + (uint64_t)i * stride),
++            .indirect.draw_count = 1,
++            .indirect.stride = stride,
++            .prim = panvk_get_client_prim(cmdbuf),
++            .draw_id = i,
++         },
++      };
++
++      panvk_cmd_draw_v9(cmdbuf, &draw);
++   }
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 4ff898b..58e6a5b 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -474,9 +474,12 @@ struct panvk_draw_info {
+ 
+    enum mesa_prim prim;
+ 
+-#if PAN_ARCH < 9
++#if PAN_ARCH <= 9
+    uint32_t layer_id;
+ #endif
++#if PAN_ARCH == 9
++   uint32_t draw_id;
++#endif
+ };
+ 
+ #define panvk_draw_info_index(__cmdbuf, __offset) {                            \
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index a75e206..b96eb1b 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -186,10 +186,11 @@ struct panvk_graphics_sysvals {
+    } desc;
+ #elif PAN_ARCH == 9
+    /* v9 Job Manager filters gl_Layer the same way as Bifrost (see
+-    * lower_layer_writes in panvk_vX_shader.c); the field sits at the end so
+-    * no other offset moves. Padded to keep the struct 8-byte sized. */
++    * lower_layer_writes in panvk_vX_shader.c) and replays multi-draw
++    * indirect one draw at a time, passing gl_DrawID as a sysval. Both sit at
++    * the end so no other offset moves. */
+    int32_t layer_id;
+-   int32_t layer_id_pad;
++   uint32_t draw_id;
+ #endif
+ } __attribute__((aligned(FAU_WORD_SIZE)));
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index 11cd6eb..c2b1347 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -830,8 +830,8 @@ panvk_per_arch(cmd_prepare_draw_sysvals)(struct panvk_cmd_buffer *cmdbuf,
+                   info->vertex.raw_offset);
+    set_gfx_sysval(cmdbuf, dirty_sysvals, layer_id, info->layer_id);
+ #elif PAN_ARCH == 9
+-   /* The v9 path encodes layer 0 only (see the TODO in jm/panvk_vX_cmd_draw.c). */
+-   set_gfx_sysval(cmdbuf, dirty_sysvals, layer_id, 0);
++   set_gfx_sysval(cmdbuf, dirty_sysvals, layer_id, info->layer_id);
++   set_gfx_sysval(cmdbuf, dirty_sysvals, draw_id, info->draw_id);
+ #endif
+ 
+    if (dyn_gfx_state_dirty(cmdbuf, CB_BLEND_CONSTANTS)) {
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index 0ffd150..3665bdb 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -310,7 +310,8 @@ panvk_per_arch(get_physical_device_features)(
+       .sampleRateShading = true,
+       .dualSrcBlend = true,
+       .logicOp = true,
+-      .multiDrawIndirect = PAN_ARCH >= 10,
++      /* v9 JM replays multi-draw indirect one command at a time. */
++      .multiDrawIndirect = PAN_ARCH >= 9,
+       .drawIndirectFirstInstance = true,
+       .depthClamp = true,
+       .depthBiasClamp = true,
+@@ -967,7 +968,9 @@ panvk_per_arch(get_physical_device_properties)(
+       .mipmapPrecisionBits = 8,
+       /* Software limit. */
+       .maxDrawIndexedIndexValue = UINT32_MAX,
+-      .maxDrawIndirectCount = PAN_ARCH >= 10 ? UINT32_MAX : 1,
++      .maxDrawIndirectCount = PAN_ARCH >= 10  ? UINT32_MAX
++                              : PAN_ARCH == 9 ? UINT16_MAX
++                                              : 1,
+       .maxSamplerLodBias = (float)INT16_MAX / 256.0f,
+       .maxSamplerAnisotropy = 16,
+       .maxViewports = 1,
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index a5d9d6c..78ab714 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -173,6 +173,13 @@ panvk_lower_sysvals(nir_builder *b, nir_instr *instr, void *data)
+       if (PAN_ARCH >= 10)
+          return false;
+ 
++#if PAN_ARCH == 9
++      /* v9 JM replays multi-draw indirect on the CPU, one draw per command. */
++      assert(b->shader->info.stage == MESA_SHADER_VERTEX);
++      val = load_sysval(b, graphics, bit_size, draw_id);
++      break;
++#endif
++
+       /* TODO: We only implement single-draw direct and indirect draws, so this
+        * is sufficient. We'll revisit this when we get around to implementing
+        * multidraw. */
+-- 
+2.56.1
+

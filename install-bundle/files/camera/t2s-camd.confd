@@ -1,0 +1,5 @@
+# /etc/conf.d/t2s-camd
+# user whose PipeWire session gets the camera sources
+T2S_CAMD_USER=user
+# cameras to publish: front (default). "front,tele" also adds the rear telephoto (not part of the default setup)
+T2S_CAMS=front

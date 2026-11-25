@@ -1,0 +1,76 @@
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -63,6 +63,7 @@
+ #if PAN_ARCH == 9
+    /* MALLOC_VERTEX payloads are written by the GPU and restored on replay. */
+    struct util_dynarray mvj_payloads;
++   void *lab_capture;
+ #endif
+    /* Writes a GPU timestamp: kbase only runs the system timestamp for atoms with
+     * BASE_JD_REQ_PERMON (a WRITE_VALUE SYSTEM_TIMESTAMP stores 0 without it). */
+@@ -272,4 +273,10 @@
+ VkResult panvk_per_arch(cmd_init_poly_heap)(struct panvk_cmd_buffer *cmdbuf,
+                                             unsigned *job_id);
+ 
+-#endif
++#if PAN_ARCH == 9
++void panvk_v9_lab_capture_prepare(struct panvk_cmd_buffer *cmdbuf,
++                                 struct panvk_batch *batch,
++                                 const struct pan_fb_store *store);
++#endif
++
++#endif
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -225,6 +225,10 @@
+          .tiler_ctx = &batch->tiler.ctx,
+       };
+ 
++#if PAN_ARCH == 9
++      panvk_v9_lab_capture_prepare(cmdbuf, batch, fbd_info.store);
++#endif
++
+       struct pan_fb_frame_shaders fs;
+       VkResult result = panvk_per_arch(cmd_get_frame_shaders)(
+          cmdbuf, &render->fb.layout, fbd_info.load,
+@@ -534,6 +538,7 @@
+       util_dynarray_fini(&batch->event_ops);
+ #if PAN_ARCH == 9
+       util_dynarray_fini(&batch->mvj_payloads);
++      free(batch->lab_capture);
+ #endif
+ 
+       vk_free(&cmdbuf->vk.pool->alloc, batch);
+@@ -563,6 +568,7 @@
+       util_dynarray_fini(&batch->event_ops);
+ #if PAN_ARCH == 9
+       util_dynarray_fini(&batch->mvj_payloads);
++      free(batch->lab_capture);
+ #endif
+ 
+       vk_free(&cmdbuf->vk.pool->alloc, batch);
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -42,6 +42,10 @@
+ #include "kmod/kbase_kmod.h"
+ #include "panvk_bc_emu.h"
+ #include "util/u_sync_provider.h"
++
++#if PAN_ARCH == 9
++#include "panvk_lab_capture.inc"
++#endif
+ 
+ static void panvk_signal_event_syncobjs(struct panvk_gpu_queue *queue,
+                                         struct panvk_batch *batch);
+@@ -479,6 +483,11 @@
+                                   phys_dev->kmod.dev->props.gpu_id);
+    }
+ 
++#if PAN_ARCH == 9
++   if (batch->lab_capture)
++      panvk_lab_capture_finish(dev, batch, queue->sync);
++#endif
++
+    if (PANVK_DEBUG(TRACE))
+       pandecode_next_frame(dev->debug.decode_ctx);
+ 

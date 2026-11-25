@@ -1,0 +1,56 @@
+#!/bin/sh
+# t2s-batlimit - 80% charge limit toggle for the Galaxy S21+ port.
+# The root service /usr/libexec/t2s-batlimit watches the flag file and writes
+# 80 (enabled) or 0 (disabled) to the kernel's batt_full_capacity knob.
+#
+#   t2s-batlimit on|off|toggle|status
+#
+# Runs as the desktop user: /var/lib/t2s-batlimit is owned by that user, the
+# kernel knob is written by the service, not by this script.
+set -u
+DIR=/var/lib/t2s-batlimit
+FLAG=$DIR/enabled
+KNOB=/sys/class/power_supply/battery/batt_full_capacity
+CAP=/sys/class/power_supply/battery/capacity
+STATUS=/sys/class/power_supply/battery/status
+
+readf() { cat "$1" 2>/dev/null | tr -d '\n'; }
+is_on() { [ -e "$FLAG" ]; }
+
+show() {
+	k=$(readf "$KNOB"); c=$(readf "$CAP"); s=$(readf "$STATUS")
+	if is_on; then st=on; else st=off; fi
+	printf 'Battery protection: %s (limit 80%%, knob %s, battery %s%%, %s)\n' \
+		"$st" "${k:-?}" "${c:-?}" "${s:-?}"
+	if is_on && [ "${k:-}" != 80 ]; then
+		echo "warning: flag is set but the kernel limit is ${k:-?}; is the t2s-batlimit service running?" >&2
+	fi
+}
+
+wait_for() {
+	want=$1; i=0
+	while [ "$i" -lt 5 ]; do
+		[ "$(readf "$KNOB")" = "$want" ] && return 0
+		sleep 1; i=$((i + 1))
+	done
+	return 1
+}
+
+case ${1:-status} in
+	on|enable)
+		[ -w "$DIR" ] || { echo "cannot write $DIR (is the t2s-batlimit service installed?)" >&2; exit 1; }
+		: > "$FLAG" || exit 1
+		wait_for 80 || { echo "flag set, but the kernel limit is $(readf "$KNOB") (service not running?)" >&2; exit 1; }
+		;;
+	off|disable)
+		rm -f "$FLAG" || exit 1
+		wait_for 0 || { echo "flag removed, but the kernel limit is $(readf "$KNOB") (service not running?)" >&2; exit 1; }
+		;;
+	toggle)
+		if is_on; then exec "$0" off; else exec "$0" on; fi
+		;;
+	status) ;;
+	-h|--help|help) sed -n '2,9p' "$0"; exit 0 ;;
+	*) echo "usage: $0 [on|off|toggle|status]" >&2; exit 2 ;;
+esac
+show

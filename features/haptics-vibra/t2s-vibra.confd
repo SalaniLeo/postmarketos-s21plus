@@ -1,0 +1,4 @@
+# yes/no: run the vibrator shim (also needs the CS40L25A firmware to have been loaded by the driver)
+T2S_VIBRA="yes"
+# t2s-vibrad options: -m minimum intensity 0-10000 (raise if the buzz is too weak), -x max pulse ms
+T2S_VIBRA_ARGS="-m 2000 -x 3000 -l 40"

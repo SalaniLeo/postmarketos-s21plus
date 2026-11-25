@@ -1,0 +1,15 @@
+#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0) buffer B { uint d[]; } b;
+layout(push_constant) uniform P { uint batch; } pc;
+void main() {
+   uint t = gl_GlobalInvocationID.x;
+   uint seed = b.d[t] ^ (pc.batch * 97u);
+   uint values[128];
+   for (uint i = 0; i < 128; i++)
+      values[i] = (i * 17u) ^ seed;
+   uint sum = 0;
+   for (uint i = 0; i < 128; i++)
+      sum += values[(i * 7u + t + pc.batch) & 127u] ^ (i * 3u);
+   b.d[64u + pc.batch * 64u + t] = sum;
+}

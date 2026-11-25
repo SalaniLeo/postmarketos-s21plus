@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+# Applies the "Battery protection" (charge limit 80%) setting: root watcher for a
+# user-owned flag file. See /usr/libexec/t2s-batlimit.
+
+name="t2s-batlimit"
+description="Limit battery charging to 80% when the quick setting is on"
+
+command="/usr/libexec/t2s-batlimit"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/${RC_SVCNAME}.log"
+error_log="/var/log/${RC_SVCNAME}.log"
+
+depend() {
+	need localmount
+	after modules t2s-display
+}
+
+start_pre() {
+	# directory the desktop user toggles the flag in (default user: uid 10000)
+	mkdir -p /var/lib/t2s-batlimit
+	chown "${T2S_BATLIMIT_OWNER:-10000:10000}" /var/lib/t2s-batlimit
+	chmod 0755 /var/lib/t2s-batlimit
+}

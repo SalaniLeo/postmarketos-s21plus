@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=GNOME Mobile
+Comment=GNOME Mobile 48 on samsung-t2s (GDM session)
+Exec=/usr/local/bin/gnome-t2s-gdm-session
+TryExec=/usr/local/bin/gnome-t2s-gdm-session
+Type=Application
+DesktopNames=GNOME
+X-GDM-SessionRegisters=true

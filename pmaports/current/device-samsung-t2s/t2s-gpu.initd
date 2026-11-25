@@ -1,0 +1,85 @@
+#!/sbin/openrc-run
+# Hand the Mali-G78 from Samsung's kbase driver to Panfrost, the open GPU
+# driver (Mesa, OpenGL ES 3.1). kbase probes the GPU at boot from the
+# initramfs; mali_kbase.ko stays loaded because dpu.ko and Samsung's thermal
+# and profiler modules link against it. Only the platform device moves.
+# If Panfrost does not bind, the GPU goes back to kbase and Mesa falls back
+# to software rendering (llvmpipe), as before.
+# Disable with: rc-update del t2s-gpu default
+
+description="Mali-G78 on Panfrost (open GPU driver)"
+
+DEV=18500000.mali
+PDEV=/sys/bus/platform/devices/$DEV
+
+depend() {
+	need dev
+	after modules t2s-drm
+	before tinydm display-manager
+}
+
+back_to_kbase() {
+	echo > $PDEV/driver_override
+	[ -e /sys/bus/platform/drivers/mali/$DEV ] || \
+		echo $DEV > /sys/bus/platform/drivers/mali/bind 2>/dev/null
+}
+
+# The G3D thermal zone's trip 1 (65 C, "active") makes exynos_tmu start its PI
+# controller, which drives the stock kbase GPU cooling device. With Panfrost
+# on the GPU that panics the kernel from thermal_G3D (seen at 63-64 C under
+# glmark2). Move the switch-on point to just under the 88 C passive trip;
+# Panfrost's devfreq caps (85/95 C) and the ACPM hardware trips (110/120 C)
+# stay in force.
+fix_g3d_trip() {
+	local z
+	for z in /sys/class/thermal/thermal_zone*; do
+		[ "$(cat $z/type 2>/dev/null)" = G3D ] || continue
+		[ "$(cat $z/trip_point_1_type 2>/dev/null)" = active ] || continue
+		[ "$(cat $z/trip_point_1_temp 2>/dev/null)" -lt 87000 ] && \
+			echo 87000 > $z/trip_point_1_temp
+	done
+	return 0
+}
+
+start() {
+	fix_g3d_trip
+	ebegin "Handing the GPU to Panfrost"
+	# Mesa has no Mali-G78 entry yet; patch it in (idempotent)
+	/usr/libexec/t2s-mesa-g78 --quiet || ewarn "Mesa G78 patch not applied"
+
+	if [ -e /sys/bus/platform/drivers/panfrost/$DEV ]; then
+		eend 0
+		return 0
+	fi
+	if ! [ -e $PDEV ]; then
+		eend 1 "no $DEV"
+		return 1
+	fi
+	if ! modprobe gpu-sched; then
+		eend 1 "gpu-sched module missing"
+		return 1
+	fi
+	if [ -e /sys/bus/platform/drivers/mali/$DEV ]; then
+		if ! echo $DEV > /sys/bus/platform/drivers/mali/unbind; then
+			eend 1 "could not unbind kbase"
+			return 1
+		fi
+	fi
+	echo panfrost > $PDEV/driver_override
+	modprobe panfrost
+	# registering the driver binds the device; bind explicitly if it did not
+	[ -e /sys/bus/platform/drivers/panfrost/$DEV ] || \
+		echo $DEV > /sys/bus/platform/drivers/panfrost/bind 2>/dev/null
+	if [ -e /sys/bus/platform/drivers/panfrost/$DEV ]; then
+		eend 0
+	else
+		back_to_kbase
+		eend 1 "Panfrost did not bind, GPU returned to kbase"
+	fi
+}
+
+stop() {
+	# Unbinding the GPU under a running compositor would crash it; the
+	# handover is undone by a reboot.
+	return 0
+}

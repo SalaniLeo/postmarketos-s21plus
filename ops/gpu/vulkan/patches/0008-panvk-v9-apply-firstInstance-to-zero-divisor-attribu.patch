@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 00:15:47 +0100
+Subject: [PATCH 8/9] panvk/v9: apply firstInstance to zero-divisor attributes
+ in indirect draws
+
+A zero instance divisor is encoded as a per-instance attribute with
+descriptor stride 0. The indirect draw helper rebased per-instance
+attribute offsets with firstInstance * descriptor stride, which is 0 for
+those, but the spec reads element firstInstance (offset firstInstance *
+binding stride). Pass the binding strides to panlib_draw_indirect_v9.
+Fixes 68 failures in dEQP-VK.draw.renderpass.instanced.*indirect*attrib_divisor_0.
+---
+ src/panfrost/libpan/draw_helper.cl         |  7 +++++--
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 15 ++++++++++++++-
+ 2 files changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/libpan/draw_helper.cl b/src/panfrost/libpan/draw_helper.cl
+index cf62500..627884e 100644
+--- a/src/panfrost/libpan/draw_helper.cl
++++ b/src/panfrost/libpan/draw_helper.cl
+@@ -657,6 +657,7 @@ panlib_draw_indirect_v9(constant uint32_t *cmd, uint64_t index_buffer,
+                         global uint32_t *base_instance_sysval,
+                         global uint32_t *attribs,
+                         constant uint32_t *attrib_base_offsets,
++                        constant uint32_t *attrib_strides,
+                         uint32_t index_size, uint32_t attrib_mask)
+ {
+    const bool indexed = index_size != 0;
+@@ -693,13 +694,15 @@ panlib_draw_indirect_v9(constant uint32_t *cmd, uint64_t index_buffer,
+    if (base_instance_sysval)
+       *base_instance_sysval = first_instance;
+ 
+-   /* Attribute descriptor: offset in word 2, stride in word 4 */
++   /* Attribute descriptor: offset in word 2. The binding stride comes from
++    * the CPU, not from the descriptor (word 4): a zero divisor is encoded as
++    * descriptor stride 0, but still reads element firstInstance. */
+    for (uint32_t i = 0; i < 32; i++) {
+       if (!(attrib_mask & BITFIELD_BIT(i)))
+          continue;
+ 
+       global uint32_t *a = attribs + i * (pan_size(ATTRIBUTE) / 4);
+-      a[2] = attrib_base_offsets[i] + first_instance * a[4];
++      a[2] = attrib_base_offsets[i] + first_instance * attrib_strides[i];
+    }
+ }
+ #endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 704bd13..c89ff20 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2897,7 +2897,7 @@ emit_indirect_helper_v9(struct panvk_cmd_buffer *cmdbuf,
+    const struct vk_vertex_input_state *vi = dyns->vi;
+    uint64_t vs_fau = cmdbuf->state.gfx.vs.push_uniforms;
+    uint32_t attrib_mask = 0;
+-   uint64_t base_offsets = 0;
++   uint64_t base_offsets = 0, strides = 0;
+ 
+    if (rebase_attribs) {
+       u_foreach_bit(i, vi->attributes_valid) {
+@@ -2920,6 +2920,18 @@ emit_indirect_helper_v9(struct panvk_cmd_buffer *cmdbuf,
+       for (uint32_t i = 0; i < MAX_VS_ATTRIBS; i++)
+          o[i] = (attrib_mask & BITFIELD_BIT(i)) ? vi->attributes[i].offset : 0;
+       base_offsets = offs.gpu;
++
++      struct pan_ptr strd = panvk_cmd_alloc_dev_mem(
++         cmdbuf, desc, MAX_VS_ATTRIBS * sizeof(uint32_t), sizeof(uint32_t));
++      if (!strd.gpu)
++         return 0;
++
++      uint32_t *st = strd.cpu;
++      for (uint32_t i = 0; i < MAX_VS_ATTRIBS; i++)
++         st[i] = (attrib_mask & BITFIELD_BIT(i))
++                    ? dyns->vi_binding_strides[vi->attributes[i].binding]
++                    : 0;
++      strides = strd.gpu;
+    }
+ 
+    const struct panlib_draw_indirect_v9_args args = {
+@@ -2940,6 +2952,7 @@ emit_indirect_helper_v9(struct panvk_cmd_buffer *cmdbuf,
+                     ? cmdbuf->state.gfx.vs.desc.driver_set.dev_addr
+                     : 0,
+       .attrib_base_offsets = base_offsets,
++      .attrib_strides = strides,
+       .index_size = draw->info.index.index_size,
+       .attrib_mask = attrib_mask,
+    };

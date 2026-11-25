@@ -1,0 +1,19 @@
+{
+  "version": "r16",
+  "sha256": "2e67eda0c39f510133db27e6e38575eb102b5d26234b582966e6eaaa1b683683",
+  "installed_prefix": "/home/user/.local/lib/t2s-d3d11",
+  "system_icd": "/usr/local/lib/t2s-vulkan/libvulkan_panfrost.so (Debian root)",
+  "patches": {
+    "0001-linux-drm-port.patch": "714e795b0d1c52af48aa343af9c139d1b6c68fd30108988a11c04c4ed6603dc2",
+    "0002-r11-performance.patch": "ba95f662efc21eba8a480aeb16b6ae011767f3c402f214aa804abac77c6f6f45",
+    "0003-d3d12-memory-types-and-alloc-logging.patch": "bda9978d2a6b0008608c5568983c3acf6b91ad6b7dcb83d274c6a651eb34d66d",
+    "0004-d3d12-defaults.patch": "a1aec6d5be06b16afb39a455f1f61cc96b973f245a6094ecf78dc34921049eeb",
+    "0005-bi-ra-no-coalesce-pinned-collects.patch": "618795c05a5f21a405d3539e648b5903502d3434478b61f88e8dcb307dc93284",
+    "0006-r15-present-spin-pipelining-queries.patch": "bed2965c3f5554fe8787c19388c35956f0c71556989182623302f05072274ad6",
+    "0007-r16-compute-task-split.patch": "6d565357488847a7fcc7e0704ee09942dd34e3a7f1f1fcb79b036c0299a2d150"
+  },
+  "previous": {
+    "version": "r15",
+    "sha256": "e24376fe4e91bc6d66b183cc996b091ddc1d2a4a16fffbcac3c3b0062bda21e7"
+  }
+}

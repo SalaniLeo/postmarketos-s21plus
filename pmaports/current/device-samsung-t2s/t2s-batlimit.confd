@@ -1,0 +1,2 @@
+# owner (uid:gid) of /var/lib/t2s-batlimit, i.e. the user whose quick setting toggles it
+T2S_BATLIMIT_OWNER="10000:10000"

@@ -1,0 +1,6 @@
+# /etc/dconf/db/gdm.d/00-t2s (GM10, samsung-t2s): GDM greeter defaults. Apply: dconf update
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+
+[org/gnome/desktop/interface]
+enable-animations=true

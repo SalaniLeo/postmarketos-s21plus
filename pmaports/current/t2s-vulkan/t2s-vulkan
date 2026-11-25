@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run one command with only the PanVK driver for the Mali-G78 (Galaxy S21+) visible to the Vulkan loader.
+# T2S_VULKAN_DEBUG=1: use the debug build (assertions) from t2s-vulkan-debug.
+# GTK4 apps: add GSK_RENDERER=vulkan, e.g. t2s-vulkan env GSK_RENDERER=vulkan gtk4-widget-factory
+if [ $# -eq 0 ]; then
+	echo "usage: t2s-vulkan COMMAND [ARGS...]   e.g. t2s-vulkan vulkaninfo --summary" >&2
+	exit 2
+fi
+ICD=/usr/share/t2s-vulkan/icd.json
+[ "$T2S_VULKAN_DEBUG" = 1 ] && ICD=/usr/share/t2s-vulkan/icd-debug.json
+[ -f "$ICD" ] || { echo "t2s-vulkan: $ICD missing (apk add t2s-vulkan-debug?)" >&2; exit 1; }
+export VK_ICD_FILENAMES=$ICD VK_DRIVER_FILES=$ICD
+exec "$@"

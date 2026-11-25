@@ -1,0 +1,14 @@
+--- a/tools/helpers/drivers.py
++++ b/tools/helpers/drivers.py
+@@ -98,7 +98,10 @@
+         if isBinderfsLoaded(args):
+             command = ["mkdir", "-p", "/dev/binderfs"]
+             tools.helpers.run.user(args, command, check=False)
+-            command = ["mount", "-t", "binder", "binder", "/dev/binderfs"]
++            # This downstream kernel defaults to noatime and mishandles
++            # MS_RELATIME on bind-remount, breaking Flatpak's D-Bus proxy.
++            command = ["mount", "-t", "binder", "-o", "noatime",
++                       "binder", "/dev/binderfs"]
+             tools.helpers.run.user(args, command, check=False)
+             allocBinderNodes(args, binder_dev_nodes)
+             command = ["ln", "-s"]

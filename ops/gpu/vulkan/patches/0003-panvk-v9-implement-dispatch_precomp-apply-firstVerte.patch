@@ -1,0 +1,155 @@
+From bd43f8703054b717097c956e4783ba03fd20c6aa Mon Sep 17 00:00:00 2001
+From: samsung-t2s port <t2s-port@example.invalid>
+Date: Tue, 17 Nov 2026 13:56:10 +0100
+Subject: [PATCH 3/6] panvk/v9: implement dispatch_precomp, apply firstVertex
+ to non-indexed draws
+
+dispatch_precomp was an empty stub on v9, so vkCmdFillBuffer, query pool
+resets/copies and vkCmdDispatchIndirect did nothing (the indirect dispatch job
+was left as NOT_STARTED and faulted with DATA_INVALID_FAULT). Emit a v9
+COMPUTE_JOB with a flat Compute Payload like Gallium's v9 launch_precomp.
+
+With the memory-allocated IDVS flow the hardware vertex ID is absolute, so
+the base vertex offset must be firstVertex for non-indexed draws too.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c    | 12 ++-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c | 83 +++++++++++++++++--
+ 2 files changed, 84 insertions(+), 11 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index f48bd7f..a03b7ca 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2617,12 +2617,16 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+    pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, PRIMITIVE, cfg) {
+       cfg.draw_mode = translate_prim(draw->info.prim);
+       cfg.index_count = draw->info.vertex.count;
+-      cfg.base_vertex_offset = 0;
+ 
+-      if (draw->info.index.index_size) {
++      /* With the memory-allocated IDVS flow the hardware vertex ID is
++       * absolute: index + offset for indexed draws, firstVertex + i for
++       * non-indexed ones. gl_VertexIndex and per-vertex attribute fetches
++       * both use it, so the offset applies to both draw kinds (same as
++       * jm_emit_primitive() in Gallium and VERTEX_OFFSET on CSF). */
++      cfg.base_vertex_offset = draw->info.vertex.base;
++
++      if (draw->info.index.index_size)
+          cfg.index_type = translate_index_size(draw->info.index.index_size);
+-         cfg.base_vertex_offset = draw->info.vertex.base;
+-      }
+ 
+       if (vs->info.vs.writes_point_size &&
+           ia->primitive_topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST)
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
+index 88e55dc..183e461 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_precomp.c
+@@ -13,11 +13,6 @@
+ #include "panvk_mempool.h"
+ #include "panvk_precomp_cache.h"
+ 
+-/* PATCH: file ini masih pakai COMPUTE_JOB gaya Bifrost (INVOCATION/
+- * PARAMETERS/DRAW terpisah), belum diadaptasi ke "Compute Payload" native
+- * v9. Distub kosong untuk PAN_ARCH >= 9 supaya .so bisa link -- fungsi ini
+- * dipakai untuk shader precompiled internal (indirect dispatch, blit),
+- * tidak dipakai jalur direct compute dispatch yang sedang divalidasi. */
+ #if PAN_ARCH < 9
+ 
+ void
+@@ -97,8 +92,12 @@ panvk_per_arch(dispatch_precomp)(struct panvk_precomp_ctx *ctx,
+                   &job, false);
+ }
+ 
+-#else /* PAN_ARCH >= 9 -- lihat catatan PATCH di awal file */
++#else /* PAN_ARCH >= 9 */
+ 
++/* Valhall v9 Job Manager: one COMPUTE_JOB with a flat Compute Payload, like
++ * GENX(panfrost_launch_precomp) in src/gallium/drivers/panfrost/pan_precomp.c.
++ * Precompiled kernels take no resource table; arguments and sysvals are
++ * passed as FAUs. */
+ void
+ panvk_per_arch(dispatch_precomp)(struct panvk_precomp_ctx *ctx,
+                                  struct panlib_precomp_grid grid,
+@@ -106,7 +105,77 @@ panvk_per_arch(dispatch_precomp)(struct panvk_precomp_ctx *ctx,
+                                  enum libpan_shaders_program idx, void *data,
+                                  size_t data_size)
+ {
+-   /* TODO v9: belum diimplementasikan. */
++   ASSERTED enum panlib_barrier supported_barriers =
++      PANLIB_BARRIER_JM_BARRIER | PANLIB_BARRIER_JM_SUPPRESS_PREFETCH;
++   assert(!(barrier & ~supported_barriers) && "Unsupported barrier flags");
++
++   struct panvk_cmd_buffer *cmdbuf = ctx->cmdbuf;
++
++   if (!cmdbuf->cur_batch)
++      panvk_per_arch(cmd_open_batch)(cmdbuf);
++
++   struct panvk_batch *batch = cmdbuf->cur_batch;
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   const struct panvk_shader_variant *shader =
++      panvk_per_arch(precomp_cache_get)(dev->precomp_cache, idx);
++
++   assert(shader);
++
++   const size_t fau_size = BIFROST_PRECOMPILED_KERNEL_SYSVALS_SIZE + data_size;
++   struct pan_ptr push_uniforms =
++      panvk_cmd_alloc_dev_mem(cmdbuf, desc, fau_size, 16);
++   if (!push_uniforms.gpu)
++      return;
++
++   struct bifrost_precompiled_kernel_sysvals sysvals;
++   sysvals.num_workgroups.x = grid.count[0];
++   sysvals.num_workgroups.y = grid.count[1];
++   sysvals.num_workgroups.z = grid.count[2];
++   sysvals.printf_buffer_address = dev->printf.bo->addr.dev;
++
++   bifrost_precompiled_kernel_prepare_push_uniforms(push_uniforms.cpu, data,
++                                                    data_size, &sysvals);
++
++   struct pan_compute_dim dim = {.x = grid.count[0],
++                                 .y = grid.count[1],
++                                 .z = grid.count[2]};
++   uint64_t tsd =
++      panvk_per_arch(cmd_dispatch_prepare_tls)(cmdbuf, shader, &dim, false);
++   if (!tsd)
++      return;
++
++   struct pan_ptr job = panvk_cmd_alloc_desc(cmdbuf, COMPUTE_JOB);
++   if (!job.gpu)
++      return;
++
++   pan_section_pack(job.cpu, COMPUTE_JOB, PAYLOAD, cfg) {
++      cfg.workgroup_size_x = shader->cs.local_size.x;
++      cfg.workgroup_size_y = shader->cs.local_size.y;
++      cfg.workgroup_size_z = shader->cs.local_size.z;
++      cfg.workgroup_count_x = grid.count[0];
++      cfg.workgroup_count_y = grid.count[1];
++      cfg.workgroup_count_z = grid.count[2];
++
++      cfg.compute.resources = 0;
++      cfg.compute.shader = panvk_priv_mem_dev_addr(shader->spd);
++      cfg.compute.thread_storage = tsd;
++      cfg.compute.fau = push_uniforms.gpu;
++      cfg.compute.fau_count = DIV_ROUND_UP(fau_size, 8);
++
++      cfg.allow_merging_workgroups = false;
++      cfg.task_increment = 1;
++      cfg.task_axis = MALI_TASK_AXIS_Z;
++   }
++
++   util_dynarray_append(&batch->jobs, job.cpu);
++
++   bool job_barrier = (barrier & PANLIB_BARRIER_JM_BARRIER) != 0;
++   bool suppress_prefetch =
++      (barrier & PANLIB_BARRIER_JM_SUPPRESS_PREFETCH) != 0;
++
++   pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_COMPUTE, job_barrier,
++                  suppress_prefetch, grid.jm.local_dep, grid.jm.global_dep,
++                  &job, false);
+ }
+ 
+ #endif /* PAN_ARCH >= 9 */
+-- 
+2.56.1
+

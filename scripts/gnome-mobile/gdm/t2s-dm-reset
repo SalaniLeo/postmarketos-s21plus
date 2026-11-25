@@ -1,0 +1,3 @@
+#!/bin/sh
+# /usr/local/sbin/t2s-dm-reset: clear the greetd fallback flag; next boot / `rc-service t2s-dm restart` uses gdm again.
+rm -f /var/lib/t2s-dm-guard/fallback && echo "t2s-dm: fallback flag cleared (next start uses gdm)"

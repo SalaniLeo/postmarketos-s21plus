@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+# t2s-camd: publish the cameras as PipeWire sources ("Front camera") in the logged-in user's session.
+# Runs as root (it starts iscap, which needs the root-only camera nodes and I2C); it waits for the user's
+# PipeWire socket and reconnects by itself after logout/login.
+name="S21+ camera PipeWire sources"
+description="Front camera for GNOME Camera and other PipeWire apps"
+supervisor=supervise-daemon
+command=/usr/lib/t2s-camera/t2s-camd
+output_log=/var/log/t2s-camd.log
+error_log=/var/log/t2s-camd.log
+respawn_delay=5
+respawn_max=5
+respawn_period=120
+stop_timeout=25
+
+depend() {
+    need t2s-camera
+    after t2s-dm
+}
+
+start_pre() {
+    U=$(id -u "${T2S_CAMD_USER:-user}") || { eerror "no user ${T2S_CAMD_USER:-user}"; return 1; }
+    checkpath --directory /run/t2s-camera
+    export PIPEWIRE_RUNTIME_DIR=/run/user/$U
+    export T2S_ISCAP=/usr/lib/t2s-camera/iscap
+    export T2S_CAM_LOGDIR=/run/t2s-camera
+    export T2S_CAMS="${T2S_CAMS:-front}"
+}

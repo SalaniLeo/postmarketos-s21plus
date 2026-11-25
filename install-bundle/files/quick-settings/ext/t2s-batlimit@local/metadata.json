@@ -1,0 +1,7 @@
+{
+  "uuid": "t2s-batlimit@local",
+  "name": "S21+ Battery Protection",
+  "description": "80% charge limit toggle backed by the t2s-batlimit service",
+  "shell-version": ["48"],
+  "version": 1
+}

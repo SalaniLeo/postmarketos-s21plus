@@ -1,0 +1,72 @@
+#!/sbin/openrc-run
+# Hand the panel from the console mirror (t2s-fbmirror) to the t2s_drm KMS
+# device, for a graphical session (GNOME Mobile). Only one of them may use the decon
+# framebuffer: closing it from userspace powers the panel off.
+
+description="Panel as a DRM/KMS device (t2s_drm)"
+
+depend() {
+	need dev
+	after modules t2s-display
+	before tinydm display-manager
+}
+
+# Floor for the display (DISP) bus clock. Decon's own BTS votes are made for
+# Android's HWC path: on every hibernation exit dpu_bts_hiber_acquire_bw()
+# drops the DISP request to hs_clk/16 (~117 MHz), so the first frames after
+# an idle period are fetched too slowly at 120 Hz and the DSIM underruns
+# (random glitches, "dsim0 underrun irq" in dmesg). 267 MHz and up tested
+# clean; 0 restores the devfreq minimum.
+DISP_DEVFREQ=/sys/class/devfreq/17000040.devfreq_disp
+
+disp_floor() {
+	local f="$1"
+	[ -w "$DISP_DEVFREQ/min_freq" ] || return 0
+	[ "$f" = 0 ] && f=$(tr ' ' '\n' < "$DISP_DEVFREQ/available_frequencies" | sort -n | head -n1)
+	echo "$f" > "$DISP_DEVFREQ/min_freq" 2>/dev/null
+}
+
+# Zero copy (t2s_drm zero_copy): the decon reads client buffers as RGBA, XRGB8888
+# has blue first. The DQE gamma matrix swaps red/blue for the whole panel and
+# t2s_drm then copies without swapping, so both paths show correct colours.
+# Only enabled if the matrix took; stop() clears it for the console mirror.
+DQE_MATRIX=/sys/class/dqe/dqe/gamma_matrix
+T2S_PARAMS=/sys/module/t2s_drm/parameters
+
+zero_copy_on() {
+	[ "${T2S_ZERO_COPY:-1}" = 1 ] && [ -w "$DQE_MATRIX" ] && [ -w "$T2S_PARAMS/zero_copy" ] || return 0
+	echo 1,0,0,65536,0,0,65536,0,0,65536,0,0,0,0,0,0,0 > "$DQE_MATRIX" 2>/dev/null
+	case "$(cat "$DQE_MATRIX")" in
+	1,0,0,2048,0,0,2048,0,0,2048,0,*)
+		echo 0 > "$T2S_PARAMS/swap_rb"
+		echo 1 > "$T2S_PARAMS/zero_copy" ;;
+	esac
+}
+
+zero_copy_off() {
+	[ -w "$T2S_PARAMS/zero_copy" ] && echo 0 > "$T2S_PARAMS/zero_copy"
+	[ -w "$T2S_PARAMS/swap_rb" ] && echo 1 > "$T2S_PARAMS/swap_rb"
+	[ -w "$DQE_MATRIX" ] && echo 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 > "$DQE_MATRIX" 2>/dev/null
+	return 0
+}
+
+start() {
+	ebegin "Starting the t2s_drm display"
+	if service_started t2s-display; then
+		rc-service t2s-display stop >/dev/null 2>&1
+	fi
+	modprobe t2s_drm
+	ret=$?
+	[ $ret = 0 ] && zero_copy_on
+	disp_floor "${T2S_DISP_MIN_KHZ:-400000}"
+	eend $ret
+}
+
+stop() {
+	ebegin "Stopping the t2s_drm display"
+	zero_copy_off
+	modprobe -r t2s_drm
+	ret=$?
+	disp_floor 0
+	eend $ret
+}

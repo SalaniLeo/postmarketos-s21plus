@@ -1,0 +1,14 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_T2S_card0_primary",
+    "type": "GLOBAL",
+    "library_path": "/usr/local/lib/libVkLayer_t2s_card0.so",
+    "api_version": "1.3.0",
+    "implementation_version": "1",
+    "description": "gamescope on t2s: report display card0 as the DRM primary node",
+    "functions": { "vkGetInstanceProcAddr": "t2s_gipa", "vkGetDeviceProcAddr": "t2s_gdpa" },
+    "enable_environment": { "T2S_GS_CARD0": "1" },
+    "disable_environment": { "T2S_GS_CARD0_OFF": "1" }
+  }
+}

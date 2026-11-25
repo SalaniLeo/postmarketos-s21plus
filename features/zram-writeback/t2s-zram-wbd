@@ -1,0 +1,27 @@
+#!/bin/sh
+# Flush cold zram pages to the flash backing file.
+# Each pass: write back slots marked idle by the previous pass, then mark all
+# slots idle again. Slots touched in between lose the flag and stay in RAM.
+# Pass interval shrinks when the compressed pool in RAM grows.
+Z=/sys/block/zram0
+: ${ZWB_CALM_S:=120}     # interval while the pool is small
+: ${ZWB_BUSY_S:=10}      # interval when pool >= ZWB_BUSY_MB
+: ${ZWB_BUSY_MB:=768}
+: ${ZWB_MIN_MB:=256}     # do nothing below this pool size
+
+pool_mb() { awk '{print int($3/1048576)}' "$Z/mm_stat"; }
+
+echo all > "$Z/idle"
+t=0
+while :; do
+	sleep 5; t=$((t + 5))
+	p=$(pool_mb)
+	if [ "$p" -ge "$ZWB_BUSY_MB" ]; then iv=$ZWB_BUSY_S; else iv=$ZWB_CALM_S; fi
+	[ "$t" -lt "$iv" ] && continue
+	t=0
+	if [ "$p" -ge "$ZWB_MIN_MB" ]; then
+		echo idle > "$Z/writeback" 2>/dev/null
+		echo "$(date +%T) pool=${p}M -> $(pool_mb)M bd_stat: $(cat $Z/bd_stat | awk '{print "wb_pages="$2" reads="$3" writes="$4}')"
+	fi
+	echo all > "$Z/idle"
+done

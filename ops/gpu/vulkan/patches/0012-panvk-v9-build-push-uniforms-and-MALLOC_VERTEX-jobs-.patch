@@ -1,0 +1,172 @@
+From 7c1c6157ee3aeda26d4ffdd5462603445f51eb67 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 00:59:55 +0100
+Subject: [PATCH 12/13] panvk/v9: build push uniforms and MALLOC_VERTEX jobs in
+ local memory
+
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c    | 42 ++++++++++---------
+ .../vulkan/panvk_vX_cmd_push_constant.c       | 14 ++++++-
+ 2 files changed, 35 insertions(+), 21 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 5a96b31..ccecb8b 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2603,11 +2603,15 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+     * DATA_INVALID_FAULT (0x58). Run alone, the same test got zeroed memory
+     * and passed. Which descriptor fields those bytes belong to was not
+     * established. Zero the whole job first. */
+-   memset(ptr.cpu, 0, pan_size(MALLOC_VERTEX_JOB));
++   /* ptr.cpu is write-combined memory on the panfrost kmod, and the job
++    * payload is copied back for re-submission (panvk_mvj_payload), so build
++    * the job in local memory and write it out once. */
++   alignas(64) uint8_t job[pan_size(MALLOC_VERTEX_JOB)];
++   memset(job, 0, sizeof(job));
+ 
+    util_dynarray_append(&batch->jobs, ptr.cpu);
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, PRIMITIVE, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, PRIMITIVE, cfg) {
+       cfg.draw_mode = translate_prim(draw->info.prim);
+       cfg.index_count = draw->info.vertex.count;
+ 
+@@ -2629,11 +2633,11 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+       cfg.secondary_shader = secondary_shader;
+    }
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, INSTANCE_COUNT, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, INSTANCE_COUNT, cfg) {
+       cfg.count = draw->info.instance.count;
+    }
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, ALLOCATION, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, ALLOCATION, cfg) {
+       if (secondary_shader) {
+          unsigned sz = vs->info.varyings.formats.generic_size_B;
+          cfg.vertex_packet_stride = sz + 16;
+@@ -2645,14 +2649,14 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+       }
+    }
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, TILER, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, TILER, cfg) {
+       cfg.address = draw->tiler_ctx->valhall.desc;
+    }
+ 
+    /* The scissor is already folded into the viewport descriptor the Bifrost
+     * path emits, but v9 carries it in the job itself. Reuse the same clamping
+     * as panvk_emit_viewport() so both paths agree. */
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, SCISSOR, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, SCISSOR, cfg) {
+       const struct vk_viewport_state *vp =
+          &cmdbuf->vk.dynamic_graphics_state.vp;
+ 
+@@ -2677,7 +2681,7 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+       }
+    }
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, PRIMITIVE_SIZE, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, PRIMITIVE_SIZE, cfg) {
+       if (vs->info.vs.writes_point_size &&
+           ia->primitive_topology == VK_PRIMITIVE_TOPOLOGY_POINT_LIST)
+          cfg.size_array = draw->psiz;
+@@ -2687,7 +2691,7 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+          cfg.fixed_sized = 1.0f;
+    }
+ 
+-   pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, INDICES, cfg) {
++   pan_section_pack(job, MALLOC_VERTEX_JOB, INDICES, cfg) {
+       /* firstIndex is applied here; indirect draws patch the address. */
+       cfg.address = draw->info.index.index_size
+                        ? draw->info.index.buffer_dev_addr +
+@@ -2697,18 +2701,18 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+    }
+ 
+    VkResult result = panvk_emit_fs_draw_v9(
+-      cmdbuf, draw, pan_section_ptr(ptr.cpu, MALLOC_VERTEX_JOB, DRAW));
++      cmdbuf, draw, pan_section_ptr(job, MALLOC_VERTEX_JOB, DRAW));
+    if (result != VK_SUCCESS)
+       return result;
+ 
+    panvk_emit_vs_position_v9(
+-      cmdbuf, draw, pan_section_ptr(ptr.cpu, MALLOC_VERTEX_JOB, POSITION));
++      cmdbuf, draw, pan_section_ptr(job, MALLOC_VERTEX_JOB, POSITION));
+ 
+    /* VARYING is left zeroed when there is no secondary shader. Gallium does
+     * the same (`if (!secondary_shader) continue;`) and points the varying
+     * environment at the same state as the position one otherwise. */
+    if (secondary_shader) {
+-      pan_section_pack(ptr.cpu, MALLOC_VERTEX_JOB, VARYING, cfg) {
++      pan_section_pack(job, MALLOC_VERTEX_JOB, VARYING, cfg) {
+          const struct panvk_shader_desc_state *vs_desc_state =
+             &cmdbuf->state.gfx.vs.desc;
+ 
+@@ -2729,6 +2733,14 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+       }
+    }
+ 
++   memcpy(ptr.cpu, job, sizeof(job));
++
++   struct panvk_mvj_payload *saved =
++      util_dynarray_grow(&batch->mvj_payloads, struct panvk_mvj_payload, 1);
++   if (!saved)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++   saved->job = ptr.cpu;
++   memcpy(saved->data, job + pan_size(JOB_HEADER), sizeof(saved->data));
+ 
+    draw->jobs.idvs = ptr;
+    return VK_SUCCESS;
+@@ -3013,14 +3025,6 @@ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+       if (prepare_draw_layer_v9(cmdbuf, draw, layer) != VK_SUCCESS)
+          return;
+ 
+-      struct panvk_mvj_payload *saved = util_dynarray_grow(
+-         &batch->mvj_payloads, struct panvk_mvj_payload, 1);
+-      if (!saved)
+-         return;
+-      saved->job = draw->jobs.idvs.cpu;
+-      memcpy(saved->data, (uint8_t *)draw->jobs.idvs.cpu + pan_size(JOB_HEADER),
+-             sizeof(saved->data));
+-
+       if (indirect) {
+          /* All layers share the driver set, rebase its attributes once. */
+          uint32_t helper = emit_indirect_helper_v9(cmdbuf, draw, i == 0);
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_push_constant.c b/src/panfrost/vulkan/panvk_vX_cmd_push_constant.c
+index 080fac6..df111e8 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_push_constant.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_push_constant.c
+@@ -39,11 +39,17 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
+    const struct pan_fau_layout *fau = &shader->info.fau;
+    uint32_t w;
+ 
++   /* faus points to write-combined memory on the panfrost kmod, and the
++    * immediate packing below reads back what it wrote: uncached reads made
++    * this function ~12% of the CPU time of a GTK GSK frame. Build each block
++    * in local memory and copy it once. */
++   uint64_t repeat_faus[shader->fau.total_count];
++
+    for (uint32_t r = 0; r < repeat_count; r++) {
+-      /* Each repeat owns its own contiguous block of total_count slots. */
+-      uint64_t *repeat_faus = faus + r * shader->fau.total_count;
+       uint32_t fau_idx = 0;
+ 
++      memset(repeat_faus, 0, sizeof(repeat_faus));
++
+       common_inner.push_uniforms =
+          push_uniforms->gpu + r * shader->fau.total_count * sizeof(uint64_t);
+ 
+@@ -70,6 +76,10 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
+             (repeat_faus[idx] & ((uint64_t)UINT32_MAX << (32 * !hi))) |
+             ((uint64_t)fau->words[i].constant << (32 * hi));
+       }
++
++      /* Each repeat owns its own contiguous block of total_count slots. */
++      memcpy(faus + r * shader->fau.total_count, repeat_faus,
++             sizeof(repeat_faus));
+    }
+ 
+    return VK_SUCCESS;
+-- 
+2.56.1
+

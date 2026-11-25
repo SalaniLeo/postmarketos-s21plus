@@ -1,0 +1,80 @@
+#!/sbin/openrc-run
+# t2s-camera: load the HAL-free camera stack (fimc-is + sensors + AF actuator) late in boot, guarded.
+# Modules live in /usr/lib/t2s-camera/modules, never /lib/modules (no udev autoload at early boot).
+# Bootloop guard: a "loading" marker is written before the first insmod and removed when the load
+# finished. If it is still there at the next start (the phone crashed while loading), the service
+# refuses to load and writes "disabled". Review, then: rm /var/lib/t2s-camera/disabled
+name="S21+ camera stack"
+description="Guarded loader for the FIMC-IS camera modules (front camera)"
+M=/usr/lib/t2s-camera/modules
+G=/var/lib/t2s-camera
+P=/sys/module/t2s_csis_clr/parameters
+
+depend() {
+    need localmount udev
+    after t2s-dm t2s-torch
+}
+
+loaded() { grep -q "^$1 " /proc/modules; }
+
+load() {  # load MODULE_NAME FILE
+    loaded "$1" && return 0
+    insmod "$M/$2" || { eerror "insmod $2 failed"; return 1; }
+}
+
+load_all() {  # same order as ops/camera/load-camera.sh (tested)
+    echo "$(date): load"
+    load t2s_mcd_shim t2s_mcd_shim.ko || return 1
+    load fimc_is fimc-is.ko || return 1
+    for m in is_cis_2ld is_cis_3j1 is_cis_gw2 is_cis_imx563; do
+        loaded $m && continue
+        sleep 2
+        load $m "$(echo $m | tr _ -).ko" || return 1
+    done
+    load t2s_csis_clr t2s_csis_clr.ko || return 1
+    # sensor runtime PM is stuck in error after probe (camif-wdma probes later): clear it, camera closed
+    echo 1 > $P/rpmfix || return 1
+    load is_actuator_ak737x is-actuator-ak737x.ko || return 1
+    # front AF actuator I2C pins (iscap -K 5 / -J 5 repeats this before every 3J1 open)
+    echo 5 > $P/i2con || return 1
+    echo "$(date): loaded"
+}
+
+start() {
+    if [ "${T2S_CAMERA:-no}" != yes ]; then
+        eerror "Disabled: set T2S_CAMERA=yes in /etc/conf.d/t2s-camera"
+        return 1
+    fi
+    checkpath --directory "$G"
+    if [ -e "$G/disabled" ]; then
+        eerror "Disabled after a failed load: see $G and /var/log/t2s-camera.log, then rm $G/disabled"
+        return 1
+    fi
+    if [ -e "$G/loading" ] && ! loaded fimc_is; then
+        mv "$G/loading" "$G/failed-$(date +%Y%m%d-%H%M%S)"
+        touch "$G/disabled"; sync
+        eerror "The previous camera load did not finish (crash?): not loading. See $G"
+        return 1
+    fi
+    ebegin "Loading the camera stack"
+    date > "$G/loading"; sync
+    # fimc-is claims pin gpg0-4 at probe; the tested order loads it with the torch service stopped
+    torch=no
+    if rc-service t2s-torch status >/dev/null 2>&1; then torch=yes; rc-service t2s-torch stop >/dev/null 2>&1; fi
+    load_all >> /var/log/t2s-camera.log 2>&1
+    rc=$?
+    [ "$torch" = yes ] && rc-service t2s-torch start >/dev/null 2>&1
+    if [ $rc = 0 ]; then
+        rm -f "$G/loading"; date > "$G/ready"
+    else
+        mv "$G/loading" "$G/failed-$(date +%Y%m%d-%H%M%S)"; touch "$G/disabled"
+    fi
+    sync
+    eend $rc "camera load failed: see /var/log/t2s-camera.log"
+}
+
+stop() {
+    # the modules cannot be unloaded safely (the AF actuator driver is builtin_i2c_driver); nothing to do
+    ebegin "Camera stack stays loaded until reboot"
+    eend 0
+}

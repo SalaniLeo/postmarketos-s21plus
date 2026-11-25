@@ -1,0 +1,66 @@
+From ca9ddf8cdd4478ef2dc272110380ebf6259d51cd Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 12:57:41 +0100
+Subject: [PATCH 18/20] panvk/v9: reserve 512 MiB for the growable JM tiler
+ heap
+
+The JM tiler heap is a HEAP BO: the kernel allocates its pages on GPU
+fault, 2 MiB at a time, so its size only reserves GPU VA. 128 MiB was not
+enough for a draw of 1M points
+(dEQP-VK.memory.pipeline_barrier.graphics.host_write_index_buffer.1048576):
+the tiler job faulted with OUT_OF_MEMORY and the job timed out. Reserve
+512 MiB and keep the hierarchy mask selection on the former 128 MiB bin
+pointer budget, so normal frames use the same tiler memory as before.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c | 3 ++-
+ src/panfrost/vulkan/panvk_device.h           | 1 +
+ src/panfrost/vulkan/panvk_vX_device.c        | 5 ++++-
+ 3 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 953c3af..d6746b6 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -290,8 +290,9 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
+    }
+ 
+    pan_pack(&batch->tiler.ctx_templ, TILER_CONTEXT, cfg) {
++      /* Same bin pointer budget as with the former 128 MiB heap. */
+       cfg.hierarchy_mask = panvk_select_tiler_hierarchy_mask(
+-         phys_dev, &cmdbuf->state.gfx, pan_kmod_bo_size(dev->tiler_heap->bo));
++         phys_dev, &cmdbuf->state.gfx, 128 * 1024 * 1024);
+       cfg.fb_width = fb->width_px;
+       cfg.fb_height = fb->height_px;
+       cfg.heap = batch->tiler.heap_desc.gpu;
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index fe7c10f..8dfa39d 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -82,6 +82,7 @@ struct panvk_device {
+       struct pan_kmod_allocator allocator;
+    } kmod;
+ 
++#define PANVK_JM_TILER_HEAP_SIZE (512ull * 1024 * 1024)
+    struct panvk_priv_bo *tiler_heap;
+    struct panvk_priv_bo *poly_heap;
+    struct panvk_priv_bo *indirect_varying_buffer;
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index ae01d53..f4f5864 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -597,8 +597,11 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+ #endif
+ 
+ #if PAN_ARCH <= 9
++   /* Growable (pages are allocated on GPU fault, 2 MiB at a time), so the
++    * size only reserves GPU VA. 128 MiB ran out on huge draws (1M points:
++    * tiler OUT_OF_MEMORY job fault). */
+    result = panvk_priv_bo_create(
+-      device, 128 * 1024 * 1024,
++      device, PANVK_JM_TILER_HEAP_SIZE,
+       PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT,
+       VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->tiler_heap);
+    if (result != VK_SUCCESS)
+-- 
+2.56.1
+

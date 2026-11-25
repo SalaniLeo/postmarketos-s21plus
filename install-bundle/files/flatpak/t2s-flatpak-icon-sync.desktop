@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Flatpak icon sync (t2s)
+Exec=/usr/local/bin/t2s-flatpak-icon-sync --watch
+NoDisplay=true
+X-GNOME-Autostart-Phase=Initialization

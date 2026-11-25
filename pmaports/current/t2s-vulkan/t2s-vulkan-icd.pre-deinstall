@@ -1,0 +1,6 @@
+#!/bin/sh
+sed -i -e '/^# t2s-vulkan-icd: keep GTK4 on GL$/{N;/\nGSK_RENDERER=ngl$/d}' \
+	-e '/^# t2s-vulkan-icd: GTK4 on Vulkan$/{N;/\nGSK_RENDERER=vulkan$/d}' \
+	-e '/^# t2s-vulkan-icd: GTK4 on GL$/{N;/\nGSK_RENDERER=gl$/d}' /etc/environment 2>/dev/null
+command -v flatpak > /dev/null && flatpak override --system --unset-env=GSK_RENDERER > /dev/null 2>&1
+exit 0

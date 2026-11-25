@@ -1,0 +1,33 @@
+#!/bin/sh
+# Copy the game menu entries Steam writes in the chroot to the host GNOME menu
+# (Exec -> steam-phone, Icon -> absolute path in /home/user/steam-exp/icons).
+R=/home/user/steam-exp/debian/home/user/.local/share
+A=$HOME/.local/share/applications
+I=/home/user/steam-exp/icons
+mkdir -p "$A" "$I"
+for f in "$R"/applications/*.desktop; do
+	[ -f "$f" ] || continue
+	grep -q '^Exec=steam steam://' "$f" || continue
+	icon=$(sed -n 's/^Icon=//p' "$f")
+	for s in 256x256 128x128 64x64 48x48; do
+		p="$R/icons/hicolor/$s/apps/$icon.png"
+		[ -f "$p" ] && { cmp -s "$p" "$I/$icon.png" || cp "$p" "$I/$icon.png"; break; }
+	done
+	o="$A/steam-phone-$(basename "$f" | tr ' ' '_')"
+	{ sed -e 's|^Exec=steam |Exec=/home/user/steam-exp/steam-phone |' -e "s|^Icon=.*|Icon=$I/$icon.png|" "$f"
+	  echo "X-Steam-Phone-Source=$(basename "$f")"; } > "$o.tmp"
+	cmp -s "$o.tmp" "$o" && rm "$o.tmp" || mv "$o.tmp" "$o"
+done
+# entries of uninstalled games
+for o in "$A"/steam-phone-?*.desktop; do
+	[ -f "$o" ] || continue
+	src=$(sed -n 's/^X-Steam-Phone-Source=//p' "$o")
+	[ -z "$src" ] || [ -f "$R/applications/$src" ] && continue
+	rm -f "$o" "$(sed -n 's/^Icon=//p' "$o")"
+done
+# FEX leaves /dev/shm/fex-<pid>-stats behind when a Windows process exits
+for f in /dev/shm/fex-*-stats; do
+	[ -f "$f" ] || continue
+	p=${f#/dev/shm/fex-}; p=${p%-stats}
+	[ -d /proc/$p ] || rm -f "$f"
+done

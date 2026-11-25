@@ -1,0 +1,71 @@
+--- t2s_drm.c.r23	2026-11-24 00:29:01.744509962 +0100
++++ t2s_drm.c	2026-11-24 00:29:01.760378303 +0100
+@@ -197,6 +197,7 @@
+ 	void *vaddr;
+ 	struct page **pages;
+ 	unsigned int npages;
++	bool own_pages;		/* pages array built from an imported sg_table */
+ };
+ 
+ static struct platform_device *t2s_pdev;
+@@ -890,6 +891,8 @@
+ 	mutex_unlock(&t->src_lock);
+ 	if (s) {
+ 		vunmap(s->vaddr);
++		if (s->own_pages)
++			kvfree(s->pages);
+ 		kfree(s);
+ 	}
+ 	if (fb->obj[0])
+@@ -921,21 +924,47 @@
+ 		return fb;
+ 	fb->funcs = &t2s_fb_funcs;
+ 
+-	/* cached read mapping (not for imported buffers: no page array) */
++	/*
++	 * Cached read mapping. Own buffers use the shmem page array; imported
++	 * buffers (e.g. gamescope's Vulkan scanout images) get a page array built
++	 * from the attachment's sg_table, since their write-combined vmap is ~10x
++	 * slower to read.
++	 */
+ 	shmem = to_drm_gem_shmem_obj(fb->obj[0]);
+-	if (cached && shmem->pages && !fb->obj[0]->import_attach) {
++	if (cached && (shmem->pages || (fb->obj[0]->import_attach && shmem->sgt))) {
+ 		struct t2s_src *s = kzalloc(sizeof(*s), GFP_KERNEL);
+ 
+ 		if (s) {
+ 			s->fb = fb;
+-			s->pages = shmem->pages;
+ 			s->npages = fb->obj[0]->size >> PAGE_SHIFT;
+-			s->vaddr = vmap(s->pages, s->npages, VM_MAP, PAGE_KERNEL);
++			if (shmem->pages && !fb->obj[0]->import_attach) {
++				s->pages = shmem->pages;
++			} else {
++				struct sg_page_iter piter;
++				unsigned int n = 0;
++
++				s->pages = kvmalloc_array(s->npages, sizeof(*s->pages), GFP_KERNEL);
++				if (s->pages) {
++					s->own_pages = true;
++					for_each_sg_page(shmem->sgt->sgl, &piter, shmem->sgt->nents, 0) {
++						if (n == s->npages)
++							break;
++						s->pages[n++] = sg_page_iter_page(&piter);
++					}
++					if (n != s->npages) {
++						kvfree(s->pages);
++						s->pages = NULL;
++					}
++				}
++			}
++			s->vaddr = s->pages ? vmap(s->pages, s->npages, VM_MAP, PAGE_KERNEL) : NULL;
+ 			if (s->vaddr) {
+ 				mutex_lock(&t->src_lock);
+ 				list_add(&s->node, &t->srcs);
+ 				mutex_unlock(&t->src_lock);
+ 			} else {
++				if (s->own_pages)
++					kvfree(s->pages);
+ 				kfree(s);
+ 			}
+ 		}

@@ -1,0 +1,110 @@
+From 13c5bb10b7b199f6759e926a8386446123b2b54f Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 01:49:58 +0100
+Subject: [PATCH 13/13] panvk/jm: one sync file export per queue submit
+
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 38 +++++++++++++++++----
+ 1 file changed, 31 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index 53120df..a3bf821 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -165,12 +165,20 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+    batch->issued = true;
+ }
+ 
++/* Copy the queue's current fence into each of the syncobjs. The panfrost
++ * kernel driver has no SYNCOBJ_TRANSFER (no timeline syncobjs), so this goes
++ * through a sync file: export it once and import it into every target
++ * instead of one export/import/close round trip per target. */
+ static void
+-panvk_queue_transfer_sync(struct panvk_gpu_queue *queue, uint32_t syncobj)
++panvk_queue_transfer_sync(struct panvk_gpu_queue *queue,
++                          const uint32_t *syncobjs, uint32_t count)
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    ASSERTED int ret;
+ 
++   if (!count)
++      return;
++
+    struct drm_syncobj_handle handle = {
+       .handle = queue->sync,
+       .flags = DRM_SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE,
+@@ -181,9 +189,11 @@ panvk_queue_transfer_sync(struct panvk_gpu_queue *queue, uint32_t syncobj)
+    assert(!ret);
+    assert(handle.fd >= 0);
+ 
+-   handle.handle = syncobj;
+-   ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle);
+-   assert(!ret);
++   for (uint32_t i = 0; i < count; i++) {
++      handle.handle = syncobjs[i];
++      ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle);
++      assert(!ret);
++   }
+ 
+    close(handle.fd);
+ }
+@@ -218,7 +228,7 @@ panvk_signal_event_syncobjs(struct panvk_gpu_queue *queue,
+    util_dynarray_foreach(&batch->event_ops, struct panvk_cmd_event_op, op) {
+       switch (op->type) {
+       case PANVK_EVENT_OP_SET: {
+-         panvk_queue_transfer_sync(queue, op->event->syncobj);
++         panvk_queue_transfer_sync(queue, &op->event->syncobj, 1);
+          break;
+       }
+       case PANVK_EVENT_OP_RESET: {
+@@ -260,6 +270,9 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+       semaphores[i + 1] = syncobj->syncobj;
+    }
+ 
++   uint32_t transfers[submit->command_buffer_count + submit->signal_count + 1];
++   uint32_t transfer_count = 0;
++
+    for (uint32_t j = 0; j < submit->command_buffer_count; ++j) {
+       struct panvk_cmd_buffer *cmdbuf =
+          container_of(submit->command_buffers[j], struct panvk_cmd_buffer, vk);
+@@ -273,6 +286,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          reissue |= batch->issued;
+ 
+       if (reissue) {
++         /* The same command buffer may appear earlier in this submit: its
++          * done_syncobj must cover that submission before we wait on it. */
++         panvk_queue_transfer_sync(queue, transfers, transfer_count);
++         transfer_count = 0;
++
+          ASSERTED int ret = drmSyncobjWait(dev->drm_fd, &cmdbuf->done_syncobj,
+                                            1, INT64_MAX, 0, NULL);
+          assert(!ret);
+@@ -338,7 +356,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          panvk_signal_event_syncobjs(queue, batch);
+       }
+ 
+-      panvk_queue_transfer_sync(queue, cmdbuf->done_syncobj);
++      /* Signalled with the fence of the last job of this submit rather than
++       * of this command buffer: later, never earlier, and it saves one sync
++       * file round trip per command buffer. done_syncobj is only waited on
++       * before re-issuing the command buffer. */
++      transfers[transfer_count++] = cmdbuf->done_syncobj;
+    }
+ 
+    /* Transfer the out fence to signal semaphores */
+@@ -347,9 +369,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+       struct vk_drm_syncobj *syncobj =
+          vk_sync_as_drm_syncobj(submit->signals[i].sync);
+ 
+-      panvk_queue_transfer_sync(queue, syncobj->syncobj);
++      transfers[transfer_count++] = syncobj->syncobj;
+    }
+ 
++   panvk_queue_transfer_sync(queue, transfers, transfer_count);
++
+    return VK_SUCCESS;
+ }
+ 
+-- 
+2.56.1
+

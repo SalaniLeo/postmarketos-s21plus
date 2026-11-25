@@ -1,0 +1,17 @@
+#!/bin/sh
+# Host launcher (GNOME "Steam" entry and game entries): start Steam in the chroot, or hand a
+# steam:// URL to the running one. Syncs game menu entries while Steam runs.
+D=/home/user/steam-exp
+cd "$D" || exit 1
+./prepare-timer.sh || exit 1
+# A second app-grid click must reopen the window of the running client.
+[ $# -gt 0 ] || set -- steam://open/main
+if pidof steam >/dev/null; then
+	exec ./enter.sh sh -c 'cd ~/.local/share/Steam && LD_LIBRARY_PATH=steamrtarm64 exec steamrtarm64/steam "$@"' sh "$@"
+fi
+# shared memory left by earlier Steam/game runs (Steam IPC, FEX stats, Mono)
+rm -f /dev/shm/u10000-Shm_* /dev/shm/u10000-ValveIPC* /dev/shm/fex-*-stats /dev/shm/mono.*
+./steam-phone-sync
+MAXT=${MAXT:-82} LIMIT=${LIMIT:-86400} setsid ./guard.sh ./enter.sh sh -c 'exec taskset -c 0-6 ~/run-steam.sh "$@"' sh "$@" > steam.log 2>&1 < /dev/null &
+G=$!
+while kill -0 $G 2>/dev/null; do sleep 30; ./steam-phone-sync; done &

@@ -1,0 +1,113 @@
+# postmarketOS Galaxy S21+ (t2s) - what stays local.
+# The public repo holds sources, patches, package recipes, scripts and docs. No binaries,
+# no firmware, no raw logs: everything binary is rebuilt from the recipes (see BUILDING.md).
+
+# --- Build artifacts and prebuilt binaries -----------------------------------
+*.o
+*.o.*
+*.ko
+*.ko.*
+*.mod
+*.mod.c
+*.cmd
+*.symvers
+*.order
+*.so
+*.so.*
+*.a
+*.elf
+*.aarch64
+vmlinux
+*.dtb
+*.dtbo
+*.pyc
+__pycache__/
+build/
+features/sensorhub/bin/
+features/sensorhub/light-proxy/bin/
+install-bundle/files/camera/t2s-camd
+install-bundle/files/camera/iscap
+
+# --- Packages, images, archives, media --------------------------------------
+*.apk
+*.img
+*.iso
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.wav
+*.raw
+*.trace
+*.BOOTLOOPS
+images/
+install-bundle.tar.gz*
+
+# --- Firmware and proprietary blobs (never publish) -------------------------
+*.bin
+*.wmfw
+*.hcd
+*.blob
+firmware/
+audio/firmware/
+features/sensorhub/blobs/
+install-bundle/flash/
+install-bundle/pkgs/
+install-bundle/files/wifi/
+install-bundle/files/sensorhub/android/
+install-bundle/files/sensorhub/t2s-accel-bridge
+install-bundle/files/sensorhub/t2s-tablet-mode
+install-bundle/files/light-proxy/iio-sensor-proxy-t2s
+
+# --- Raw evidence: logs, dumps, captures, archived experiments --------------
+logs/
+ops/camera/capture/frames/
+ops/camera/capture/crash-*/
+archive/
+*.log
+*ramoops*
+features/sensorhub/src/
+features/sensorhub/src.orig/
+gpu-research/build/
+gpu-research/phone/
+gpu-research/logs/
+gpu-research/home-strays/
+gpu-research/jobtest/pan_jobtest
+gpu-research/vulkan/evidence/
+
+# --- Local agent/session material --------------------------------------------
+CLAUDE.md
+AGENT-MEMORY.md
+KNOWN-ISSUES-MEMORY.json
+tools/project-organizer-skill/
+ops/prompts/
+ops/reports/
+ops/locks/
+ops/tasks/
+ops/bin/
+ops/opencode.json
+.claude/
+
+# --- Third-party reference checkout (andersabra/samsung-p3s-postmarket-port) -
+reference/
+
+# --- Editor, OS, backup files -------------------------------------------------
+*.orig
+*.rej
+*.before
+*.bak
+*.old
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Secrets and keys ---------------------------------------------------------
+*.key
+*.pem
+*.pub
+id_*
+adbkey*

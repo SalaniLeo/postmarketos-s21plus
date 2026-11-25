@@ -1,0 +1,484 @@
+container {
+  color { bounds: 0 0 1080 2400; color: rgb(36,31,49); }
+  outset-shadow { outline: 8 8 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 8 250 70 / 12; child: linear-gradient { bounds: 8 8 250 70; start: 8 8; end: 258 78; stops: 0 rgb(0,90,200), 1 rgb(250,0,120); } }
+  border { outline: 8 8 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 0 hello GSK"; offset: 24 52; color: white; }
+  outset-shadow { outline: 276 8 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 8 250 70 / 12; child: linear-gradient { bounds: 276 8 250 70; start: 276 8; end: 526 78; stops: 0 rgb(37,90,200), 1 rgb(250,53,120); } }
+  border { outline: 276 8 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 1 hello GSK"; offset: 292 52; color: white; }
+  outset-shadow { outline: 544 8 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 8 250 70 / 12; child: linear-gradient { bounds: 544 8 250 70; start: 544 8; end: 794 78; stops: 0 rgb(74,90,200), 1 rgb(250,106,120); } }
+  border { outline: 544 8 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 2 hello GSK"; offset: 560 52; color: white; }
+  outset-shadow { outline: 812 8 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 8 250 70 / 12; child: linear-gradient { bounds: 812 8 250 70; start: 812 8; end: 1062 78; stops: 0 rgb(111,90,200), 1 rgb(250,159,120); } }
+  border { outline: 812 8 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 3 hello GSK"; offset: 828 52; color: white; }
+  outset-shadow { outline: 8 88 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 88 250 70 / 12; child: linear-gradient { bounds: 8 88 250 70; start: 8 88; end: 258 158; stops: 0 rgb(148,90,200), 1 rgb(250,212,120); } }
+  border { outline: 8 88 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 4 hello GSK"; offset: 24 132; color: white; }
+  outset-shadow { outline: 276 88 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 88 250 70 / 12; child: linear-gradient { bounds: 276 88 250 70; start: 276 88; end: 526 158; stops: 0 rgb(185,90,200), 1 rgb(250,10,120); } }
+  border { outline: 276 88 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 5 hello GSK"; offset: 292 132; color: white; }
+  outset-shadow { outline: 544 88 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 88 250 70 / 12; child: linear-gradient { bounds: 544 88 250 70; start: 544 88; end: 794 158; stops: 0 rgb(222,90,200), 1 rgb(250,63,120); } }
+  border { outline: 544 88 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 6 hello GSK"; offset: 560 132; color: white; }
+  outset-shadow { outline: 812 88 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 88 250 70 / 12; child: linear-gradient { bounds: 812 88 250 70; start: 812 88; end: 1062 158; stops: 0 rgb(4,90,200), 1 rgb(250,116,120); } }
+  border { outline: 812 88 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 7 hello GSK"; offset: 828 132; color: white; }
+  outset-shadow { outline: 8 168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 168 250 70 / 12; child: linear-gradient { bounds: 8 168 250 70; start: 8 168; end: 258 238; stops: 0 rgb(41,90,200), 1 rgb(250,169,120); } }
+  border { outline: 8 168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 8 hello GSK"; offset: 24 212; color: white; }
+  outset-shadow { outline: 276 168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 168 250 70 / 12; child: linear-gradient { bounds: 276 168 250 70; start: 276 168; end: 526 238; stops: 0 rgb(78,90,200), 1 rgb(250,222,120); } }
+  border { outline: 276 168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 9 hello GSK"; offset: 292 212; color: white; }
+  outset-shadow { outline: 544 168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 168 250 70 / 12; child: linear-gradient { bounds: 544 168 250 70; start: 544 168; end: 794 238; stops: 0 rgb(115,90,200), 1 rgb(250,20,120); } }
+  border { outline: 544 168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 10 hello GSK"; offset: 560 212; color: white; }
+  outset-shadow { outline: 812 168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 168 250 70 / 12; child: linear-gradient { bounds: 812 168 250 70; start: 812 168; end: 1062 238; stops: 0 rgb(152,90,200), 1 rgb(250,73,120); } }
+  border { outline: 812 168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 11 hello GSK"; offset: 828 212; color: white; }
+  outset-shadow { outline: 8 248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 248 250 70 / 12; child: linear-gradient { bounds: 8 248 250 70; start: 8 248; end: 258 318; stops: 0 rgb(189,90,200), 1 rgb(250,126,120); } }
+  border { outline: 8 248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 12 hello GSK"; offset: 24 292; color: white; }
+  outset-shadow { outline: 276 248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 248 250 70 / 12; child: linear-gradient { bounds: 276 248 250 70; start: 276 248; end: 526 318; stops: 0 rgb(226,90,200), 1 rgb(250,179,120); } }
+  border { outline: 276 248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 13 hello GSK"; offset: 292 292; color: white; }
+  outset-shadow { outline: 544 248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 248 250 70 / 12; child: linear-gradient { bounds: 544 248 250 70; start: 544 248; end: 794 318; stops: 0 rgb(8,90,200), 1 rgb(250,232,120); } }
+  border { outline: 544 248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 14 hello GSK"; offset: 560 292; color: white; }
+  outset-shadow { outline: 812 248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 248 250 70 / 12; child: linear-gradient { bounds: 812 248 250 70; start: 812 248; end: 1062 318; stops: 0 rgb(45,90,200), 1 rgb(250,30,120); } }
+  border { outline: 812 248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 15 hello GSK"; offset: 828 292; color: white; }
+  outset-shadow { outline: 8 328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 328 250 70 / 12; child: linear-gradient { bounds: 8 328 250 70; start: 8 328; end: 258 398; stops: 0 rgb(82,90,200), 1 rgb(250,83,120); } }
+  border { outline: 8 328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 16 hello GSK"; offset: 24 372; color: white; }
+  outset-shadow { outline: 276 328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 328 250 70 / 12; child: linear-gradient { bounds: 276 328 250 70; start: 276 328; end: 526 398; stops: 0 rgb(119,90,200), 1 rgb(250,136,120); } }
+  border { outline: 276 328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 17 hello GSK"; offset: 292 372; color: white; }
+  outset-shadow { outline: 544 328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 328 250 70 / 12; child: linear-gradient { bounds: 544 328 250 70; start: 544 328; end: 794 398; stops: 0 rgb(156,90,200), 1 rgb(250,189,120); } }
+  border { outline: 544 328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 18 hello GSK"; offset: 560 372; color: white; }
+  outset-shadow { outline: 812 328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 328 250 70 / 12; child: linear-gradient { bounds: 812 328 250 70; start: 812 328; end: 1062 398; stops: 0 rgb(193,90,200), 1 rgb(250,242,120); } }
+  border { outline: 812 328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 19 hello GSK"; offset: 828 372; color: white; }
+  outset-shadow { outline: 8 408 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 408 250 70 / 12; child: linear-gradient { bounds: 8 408 250 70; start: 8 408; end: 258 478; stops: 0 rgb(230,90,200), 1 rgb(250,40,120); } }
+  border { outline: 8 408 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 20 hello GSK"; offset: 24 452; color: white; }
+  outset-shadow { outline: 276 408 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 408 250 70 / 12; child: linear-gradient { bounds: 276 408 250 70; start: 276 408; end: 526 478; stops: 0 rgb(12,90,200), 1 rgb(250,93,120); } }
+  border { outline: 276 408 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 21 hello GSK"; offset: 292 452; color: white; }
+  outset-shadow { outline: 544 408 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 408 250 70 / 12; child: linear-gradient { bounds: 544 408 250 70; start: 544 408; end: 794 478; stops: 0 rgb(49,90,200), 1 rgb(250,146,120); } }
+  border { outline: 544 408 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 22 hello GSK"; offset: 560 452; color: white; }
+  outset-shadow { outline: 812 408 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 408 250 70 / 12; child: linear-gradient { bounds: 812 408 250 70; start: 812 408; end: 1062 478; stops: 0 rgb(86,90,200), 1 rgb(250,199,120); } }
+  border { outline: 812 408 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 23 hello GSK"; offset: 828 452; color: white; }
+  outset-shadow { outline: 8 488 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 488 250 70 / 12; child: linear-gradient { bounds: 8 488 250 70; start: 8 488; end: 258 558; stops: 0 rgb(123,90,200), 1 rgb(250,252,120); } }
+  border { outline: 8 488 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 24 hello GSK"; offset: 24 532; color: white; }
+  outset-shadow { outline: 276 488 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 488 250 70 / 12; child: linear-gradient { bounds: 276 488 250 70; start: 276 488; end: 526 558; stops: 0 rgb(160,90,200), 1 rgb(250,50,120); } }
+  border { outline: 276 488 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 25 hello GSK"; offset: 292 532; color: white; }
+  outset-shadow { outline: 544 488 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 488 250 70 / 12; child: linear-gradient { bounds: 544 488 250 70; start: 544 488; end: 794 558; stops: 0 rgb(197,90,200), 1 rgb(250,103,120); } }
+  border { outline: 544 488 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 26 hello GSK"; offset: 560 532; color: white; }
+  outset-shadow { outline: 812 488 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 488 250 70 / 12; child: linear-gradient { bounds: 812 488 250 70; start: 812 488; end: 1062 558; stops: 0 rgb(234,90,200), 1 rgb(250,156,120); } }
+  border { outline: 812 488 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 27 hello GSK"; offset: 828 532; color: white; }
+  outset-shadow { outline: 8 568 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 568 250 70 / 12; child: linear-gradient { bounds: 8 568 250 70; start: 8 568; end: 258 638; stops: 0 rgb(16,90,200), 1 rgb(250,209,120); } }
+  border { outline: 8 568 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 28 hello GSK"; offset: 24 612; color: white; }
+  outset-shadow { outline: 276 568 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 568 250 70 / 12; child: linear-gradient { bounds: 276 568 250 70; start: 276 568; end: 526 638; stops: 0 rgb(53,90,200), 1 rgb(250,7,120); } }
+  border { outline: 276 568 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 29 hello GSK"; offset: 292 612; color: white; }
+  outset-shadow { outline: 544 568 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 568 250 70 / 12; child: linear-gradient { bounds: 544 568 250 70; start: 544 568; end: 794 638; stops: 0 rgb(90,90,200), 1 rgb(250,60,120); } }
+  border { outline: 544 568 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 30 hello GSK"; offset: 560 612; color: white; }
+  outset-shadow { outline: 812 568 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 568 250 70 / 12; child: linear-gradient { bounds: 812 568 250 70; start: 812 568; end: 1062 638; stops: 0 rgb(127,90,200), 1 rgb(250,113,120); } }
+  border { outline: 812 568 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 31 hello GSK"; offset: 828 612; color: white; }
+  outset-shadow { outline: 8 648 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 648 250 70 / 12; child: linear-gradient { bounds: 8 648 250 70; start: 8 648; end: 258 718; stops: 0 rgb(164,90,200), 1 rgb(250,166,120); } }
+  border { outline: 8 648 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 32 hello GSK"; offset: 24 692; color: white; }
+  outset-shadow { outline: 276 648 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 648 250 70 / 12; child: linear-gradient { bounds: 276 648 250 70; start: 276 648; end: 526 718; stops: 0 rgb(201,90,200), 1 rgb(250,219,120); } }
+  border { outline: 276 648 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 33 hello GSK"; offset: 292 692; color: white; }
+  outset-shadow { outline: 544 648 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 648 250 70 / 12; child: linear-gradient { bounds: 544 648 250 70; start: 544 648; end: 794 718; stops: 0 rgb(238,90,200), 1 rgb(250,17,120); } }
+  border { outline: 544 648 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 34 hello GSK"; offset: 560 692; color: white; }
+  outset-shadow { outline: 812 648 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 648 250 70 / 12; child: linear-gradient { bounds: 812 648 250 70; start: 812 648; end: 1062 718; stops: 0 rgb(20,90,200), 1 rgb(250,70,120); } }
+  border { outline: 812 648 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 35 hello GSK"; offset: 828 692; color: white; }
+  outset-shadow { outline: 8 728 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 728 250 70 / 12; child: linear-gradient { bounds: 8 728 250 70; start: 8 728; end: 258 798; stops: 0 rgb(57,90,200), 1 rgb(250,123,120); } }
+  border { outline: 8 728 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 36 hello GSK"; offset: 24 772; color: white; }
+  outset-shadow { outline: 276 728 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 728 250 70 / 12; child: linear-gradient { bounds: 276 728 250 70; start: 276 728; end: 526 798; stops: 0 rgb(94,90,200), 1 rgb(250,176,120); } }
+  border { outline: 276 728 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 37 hello GSK"; offset: 292 772; color: white; }
+  outset-shadow { outline: 544 728 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 728 250 70 / 12; child: linear-gradient { bounds: 544 728 250 70; start: 544 728; end: 794 798; stops: 0 rgb(131,90,200), 1 rgb(250,229,120); } }
+  border { outline: 544 728 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 38 hello GSK"; offset: 560 772; color: white; }
+  outset-shadow { outline: 812 728 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 728 250 70 / 12; child: linear-gradient { bounds: 812 728 250 70; start: 812 728; end: 1062 798; stops: 0 rgb(168,90,200), 1 rgb(250,27,120); } }
+  border { outline: 812 728 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 39 hello GSK"; offset: 828 772; color: white; }
+  outset-shadow { outline: 8 808 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 808 250 70 / 12; child: linear-gradient { bounds: 8 808 250 70; start: 8 808; end: 258 878; stops: 0 rgb(205,90,200), 1 rgb(250,80,120); } }
+  border { outline: 8 808 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 40 hello GSK"; offset: 24 852; color: white; }
+  outset-shadow { outline: 276 808 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 808 250 70 / 12; child: linear-gradient { bounds: 276 808 250 70; start: 276 808; end: 526 878; stops: 0 rgb(242,90,200), 1 rgb(250,133,120); } }
+  border { outline: 276 808 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 41 hello GSK"; offset: 292 852; color: white; }
+  outset-shadow { outline: 544 808 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 808 250 70 / 12; child: linear-gradient { bounds: 544 808 250 70; start: 544 808; end: 794 878; stops: 0 rgb(24,90,200), 1 rgb(250,186,120); } }
+  border { outline: 544 808 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 42 hello GSK"; offset: 560 852; color: white; }
+  outset-shadow { outline: 812 808 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 808 250 70 / 12; child: linear-gradient { bounds: 812 808 250 70; start: 812 808; end: 1062 878; stops: 0 rgb(61,90,200), 1 rgb(250,239,120); } }
+  border { outline: 812 808 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 43 hello GSK"; offset: 828 852; color: white; }
+  outset-shadow { outline: 8 888 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 888 250 70 / 12; child: linear-gradient { bounds: 8 888 250 70; start: 8 888; end: 258 958; stops: 0 rgb(98,90,200), 1 rgb(250,37,120); } }
+  border { outline: 8 888 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 44 hello GSK"; offset: 24 932; color: white; }
+  outset-shadow { outline: 276 888 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 888 250 70 / 12; child: linear-gradient { bounds: 276 888 250 70; start: 276 888; end: 526 958; stops: 0 rgb(135,90,200), 1 rgb(250,90,120); } }
+  border { outline: 276 888 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 45 hello GSK"; offset: 292 932; color: white; }
+  outset-shadow { outline: 544 888 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 888 250 70 / 12; child: linear-gradient { bounds: 544 888 250 70; start: 544 888; end: 794 958; stops: 0 rgb(172,90,200), 1 rgb(250,143,120); } }
+  border { outline: 544 888 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 46 hello GSK"; offset: 560 932; color: white; }
+  outset-shadow { outline: 812 888 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 888 250 70 / 12; child: linear-gradient { bounds: 812 888 250 70; start: 812 888; end: 1062 958; stops: 0 rgb(209,90,200), 1 rgb(250,196,120); } }
+  border { outline: 812 888 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 47 hello GSK"; offset: 828 932; color: white; }
+  outset-shadow { outline: 8 968 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 968 250 70 / 12; child: linear-gradient { bounds: 8 968 250 70; start: 8 968; end: 258 1038; stops: 0 rgb(246,90,200), 1 rgb(250,249,120); } }
+  border { outline: 8 968 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 48 hello GSK"; offset: 24 1012; color: white; }
+  outset-shadow { outline: 276 968 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 968 250 70 / 12; child: linear-gradient { bounds: 276 968 250 70; start: 276 968; end: 526 1038; stops: 0 rgb(28,90,200), 1 rgb(250,47,120); } }
+  border { outline: 276 968 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 49 hello GSK"; offset: 292 1012; color: white; }
+  outset-shadow { outline: 544 968 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 968 250 70 / 12; child: linear-gradient { bounds: 544 968 250 70; start: 544 968; end: 794 1038; stops: 0 rgb(65,90,200), 1 rgb(250,100,120); } }
+  border { outline: 544 968 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 50 hello GSK"; offset: 560 1012; color: white; }
+  outset-shadow { outline: 812 968 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 968 250 70 / 12; child: linear-gradient { bounds: 812 968 250 70; start: 812 968; end: 1062 1038; stops: 0 rgb(102,90,200), 1 rgb(250,153,120); } }
+  border { outline: 812 968 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 51 hello GSK"; offset: 828 1012; color: white; }
+  outset-shadow { outline: 8 1048 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1048 250 70 / 12; child: linear-gradient { bounds: 8 1048 250 70; start: 8 1048; end: 258 1118; stops: 0 rgb(139,90,200), 1 rgb(250,206,120); } }
+  border { outline: 8 1048 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 52 hello GSK"; offset: 24 1092; color: white; }
+  outset-shadow { outline: 276 1048 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1048 250 70 / 12; child: linear-gradient { bounds: 276 1048 250 70; start: 276 1048; end: 526 1118; stops: 0 rgb(176,90,200), 1 rgb(250,4,120); } }
+  border { outline: 276 1048 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 53 hello GSK"; offset: 292 1092; color: white; }
+  outset-shadow { outline: 544 1048 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1048 250 70 / 12; child: linear-gradient { bounds: 544 1048 250 70; start: 544 1048; end: 794 1118; stops: 0 rgb(213,90,200), 1 rgb(250,57,120); } }
+  border { outline: 544 1048 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 54 hello GSK"; offset: 560 1092; color: white; }
+  outset-shadow { outline: 812 1048 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1048 250 70 / 12; child: linear-gradient { bounds: 812 1048 250 70; start: 812 1048; end: 1062 1118; stops: 0 rgb(250,90,200), 1 rgb(250,110,120); } }
+  border { outline: 812 1048 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 55 hello GSK"; offset: 828 1092; color: white; }
+  outset-shadow { outline: 8 1128 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1128 250 70 / 12; child: linear-gradient { bounds: 8 1128 250 70; start: 8 1128; end: 258 1198; stops: 0 rgb(32,90,200), 1 rgb(250,163,120); } }
+  border { outline: 8 1128 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 56 hello GSK"; offset: 24 1172; color: white; }
+  outset-shadow { outline: 276 1128 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1128 250 70 / 12; child: linear-gradient { bounds: 276 1128 250 70; start: 276 1128; end: 526 1198; stops: 0 rgb(69,90,200), 1 rgb(250,216,120); } }
+  border { outline: 276 1128 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 57 hello GSK"; offset: 292 1172; color: white; }
+  outset-shadow { outline: 544 1128 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1128 250 70 / 12; child: linear-gradient { bounds: 544 1128 250 70; start: 544 1128; end: 794 1198; stops: 0 rgb(106,90,200), 1 rgb(250,14,120); } }
+  border { outline: 544 1128 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 58 hello GSK"; offset: 560 1172; color: white; }
+  outset-shadow { outline: 812 1128 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1128 250 70 / 12; child: linear-gradient { bounds: 812 1128 250 70; start: 812 1128; end: 1062 1198; stops: 0 rgb(143,90,200), 1 rgb(250,67,120); } }
+  border { outline: 812 1128 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 59 hello GSK"; offset: 828 1172; color: white; }
+  outset-shadow { outline: 8 1208 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1208 250 70 / 12; child: linear-gradient { bounds: 8 1208 250 70; start: 8 1208; end: 258 1278; stops: 0 rgb(180,90,200), 1 rgb(250,120,120); } }
+  border { outline: 8 1208 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 60 hello GSK"; offset: 24 1252; color: white; }
+  outset-shadow { outline: 276 1208 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1208 250 70 / 12; child: linear-gradient { bounds: 276 1208 250 70; start: 276 1208; end: 526 1278; stops: 0 rgb(217,90,200), 1 rgb(250,173,120); } }
+  border { outline: 276 1208 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 61 hello GSK"; offset: 292 1252; color: white; }
+  outset-shadow { outline: 544 1208 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1208 250 70 / 12; child: linear-gradient { bounds: 544 1208 250 70; start: 544 1208; end: 794 1278; stops: 0 rgb(254,90,200), 1 rgb(250,226,120); } }
+  border { outline: 544 1208 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 62 hello GSK"; offset: 560 1252; color: white; }
+  outset-shadow { outline: 812 1208 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1208 250 70 / 12; child: linear-gradient { bounds: 812 1208 250 70; start: 812 1208; end: 1062 1278; stops: 0 rgb(36,90,200), 1 rgb(250,24,120); } }
+  border { outline: 812 1208 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 63 hello GSK"; offset: 828 1252; color: white; }
+  outset-shadow { outline: 8 1288 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1288 250 70 / 12; child: linear-gradient { bounds: 8 1288 250 70; start: 8 1288; end: 258 1358; stops: 0 rgb(73,90,200), 1 rgb(250,77,120); } }
+  border { outline: 8 1288 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 64 hello GSK"; offset: 24 1332; color: white; }
+  outset-shadow { outline: 276 1288 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1288 250 70 / 12; child: linear-gradient { bounds: 276 1288 250 70; start: 276 1288; end: 526 1358; stops: 0 rgb(110,90,200), 1 rgb(250,130,120); } }
+  border { outline: 276 1288 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 65 hello GSK"; offset: 292 1332; color: white; }
+  outset-shadow { outline: 544 1288 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1288 250 70 / 12; child: linear-gradient { bounds: 544 1288 250 70; start: 544 1288; end: 794 1358; stops: 0 rgb(147,90,200), 1 rgb(250,183,120); } }
+  border { outline: 544 1288 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 66 hello GSK"; offset: 560 1332; color: white; }
+  outset-shadow { outline: 812 1288 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1288 250 70 / 12; child: linear-gradient { bounds: 812 1288 250 70; start: 812 1288; end: 1062 1358; stops: 0 rgb(184,90,200), 1 rgb(250,236,120); } }
+  border { outline: 812 1288 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 67 hello GSK"; offset: 828 1332; color: white; }
+  outset-shadow { outline: 8 1368 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1368 250 70 / 12; child: linear-gradient { bounds: 8 1368 250 70; start: 8 1368; end: 258 1438; stops: 0 rgb(221,90,200), 1 rgb(250,34,120); } }
+  border { outline: 8 1368 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 68 hello GSK"; offset: 24 1412; color: white; }
+  outset-shadow { outline: 276 1368 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1368 250 70 / 12; child: linear-gradient { bounds: 276 1368 250 70; start: 276 1368; end: 526 1438; stops: 0 rgb(3,90,200), 1 rgb(250,87,120); } }
+  border { outline: 276 1368 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 69 hello GSK"; offset: 292 1412; color: white; }
+  outset-shadow { outline: 544 1368 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1368 250 70 / 12; child: linear-gradient { bounds: 544 1368 250 70; start: 544 1368; end: 794 1438; stops: 0 rgb(40,90,200), 1 rgb(250,140,120); } }
+  border { outline: 544 1368 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 70 hello GSK"; offset: 560 1412; color: white; }
+  outset-shadow { outline: 812 1368 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1368 250 70 / 12; child: linear-gradient { bounds: 812 1368 250 70; start: 812 1368; end: 1062 1438; stops: 0 rgb(77,90,200), 1 rgb(250,193,120); } }
+  border { outline: 812 1368 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 71 hello GSK"; offset: 828 1412; color: white; }
+  outset-shadow { outline: 8 1448 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1448 250 70 / 12; child: linear-gradient { bounds: 8 1448 250 70; start: 8 1448; end: 258 1518; stops: 0 rgb(114,90,200), 1 rgb(250,246,120); } }
+  border { outline: 8 1448 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 72 hello GSK"; offset: 24 1492; color: white; }
+  outset-shadow { outline: 276 1448 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1448 250 70 / 12; child: linear-gradient { bounds: 276 1448 250 70; start: 276 1448; end: 526 1518; stops: 0 rgb(151,90,200), 1 rgb(250,44,120); } }
+  border { outline: 276 1448 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 73 hello GSK"; offset: 292 1492; color: white; }
+  outset-shadow { outline: 544 1448 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1448 250 70 / 12; child: linear-gradient { bounds: 544 1448 250 70; start: 544 1448; end: 794 1518; stops: 0 rgb(188,90,200), 1 rgb(250,97,120); } }
+  border { outline: 544 1448 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 74 hello GSK"; offset: 560 1492; color: white; }
+  outset-shadow { outline: 812 1448 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1448 250 70 / 12; child: linear-gradient { bounds: 812 1448 250 70; start: 812 1448; end: 1062 1518; stops: 0 rgb(225,90,200), 1 rgb(250,150,120); } }
+  border { outline: 812 1448 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 75 hello GSK"; offset: 828 1492; color: white; }
+  outset-shadow { outline: 8 1528 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1528 250 70 / 12; child: linear-gradient { bounds: 8 1528 250 70; start: 8 1528; end: 258 1598; stops: 0 rgb(7,90,200), 1 rgb(250,203,120); } }
+  border { outline: 8 1528 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 76 hello GSK"; offset: 24 1572; color: white; }
+  outset-shadow { outline: 276 1528 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1528 250 70 / 12; child: linear-gradient { bounds: 276 1528 250 70; start: 276 1528; end: 526 1598; stops: 0 rgb(44,90,200), 1 rgb(250,1,120); } }
+  border { outline: 276 1528 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 77 hello GSK"; offset: 292 1572; color: white; }
+  outset-shadow { outline: 544 1528 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1528 250 70 / 12; child: linear-gradient { bounds: 544 1528 250 70; start: 544 1528; end: 794 1598; stops: 0 rgb(81,90,200), 1 rgb(250,54,120); } }
+  border { outline: 544 1528 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 78 hello GSK"; offset: 560 1572; color: white; }
+  outset-shadow { outline: 812 1528 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1528 250 70 / 12; child: linear-gradient { bounds: 812 1528 250 70; start: 812 1528; end: 1062 1598; stops: 0 rgb(118,90,200), 1 rgb(250,107,120); } }
+  border { outline: 812 1528 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 79 hello GSK"; offset: 828 1572; color: white; }
+  outset-shadow { outline: 8 1608 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1608 250 70 / 12; child: linear-gradient { bounds: 8 1608 250 70; start: 8 1608; end: 258 1678; stops: 0 rgb(155,90,200), 1 rgb(250,160,120); } }
+  border { outline: 8 1608 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 80 hello GSK"; offset: 24 1652; color: white; }
+  outset-shadow { outline: 276 1608 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1608 250 70 / 12; child: linear-gradient { bounds: 276 1608 250 70; start: 276 1608; end: 526 1678; stops: 0 rgb(192,90,200), 1 rgb(250,213,120); } }
+  border { outline: 276 1608 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 81 hello GSK"; offset: 292 1652; color: white; }
+  outset-shadow { outline: 544 1608 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1608 250 70 / 12; child: linear-gradient { bounds: 544 1608 250 70; start: 544 1608; end: 794 1678; stops: 0 rgb(229,90,200), 1 rgb(250,11,120); } }
+  border { outline: 544 1608 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 82 hello GSK"; offset: 560 1652; color: white; }
+  outset-shadow { outline: 812 1608 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1608 250 70 / 12; child: linear-gradient { bounds: 812 1608 250 70; start: 812 1608; end: 1062 1678; stops: 0 rgb(11,90,200), 1 rgb(250,64,120); } }
+  border { outline: 812 1608 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 83 hello GSK"; offset: 828 1652; color: white; }
+  outset-shadow { outline: 8 1688 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1688 250 70 / 12; child: linear-gradient { bounds: 8 1688 250 70; start: 8 1688; end: 258 1758; stops: 0 rgb(48,90,200), 1 rgb(250,117,120); } }
+  border { outline: 8 1688 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 84 hello GSK"; offset: 24 1732; color: white; }
+  outset-shadow { outline: 276 1688 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1688 250 70 / 12; child: linear-gradient { bounds: 276 1688 250 70; start: 276 1688; end: 526 1758; stops: 0 rgb(85,90,200), 1 rgb(250,170,120); } }
+  border { outline: 276 1688 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 85 hello GSK"; offset: 292 1732; color: white; }
+  outset-shadow { outline: 544 1688 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1688 250 70 / 12; child: linear-gradient { bounds: 544 1688 250 70; start: 544 1688; end: 794 1758; stops: 0 rgb(122,90,200), 1 rgb(250,223,120); } }
+  border { outline: 544 1688 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 86 hello GSK"; offset: 560 1732; color: white; }
+  outset-shadow { outline: 812 1688 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1688 250 70 / 12; child: linear-gradient { bounds: 812 1688 250 70; start: 812 1688; end: 1062 1758; stops: 0 rgb(159,90,200), 1 rgb(250,21,120); } }
+  border { outline: 812 1688 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 87 hello GSK"; offset: 828 1732; color: white; }
+  outset-shadow { outline: 8 1768 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1768 250 70 / 12; child: linear-gradient { bounds: 8 1768 250 70; start: 8 1768; end: 258 1838; stops: 0 rgb(196,90,200), 1 rgb(250,74,120); } }
+  border { outline: 8 1768 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 88 hello GSK"; offset: 24 1812; color: white; }
+  outset-shadow { outline: 276 1768 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1768 250 70 / 12; child: linear-gradient { bounds: 276 1768 250 70; start: 276 1768; end: 526 1838; stops: 0 rgb(233,90,200), 1 rgb(250,127,120); } }
+  border { outline: 276 1768 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 89 hello GSK"; offset: 292 1812; color: white; }
+  outset-shadow { outline: 544 1768 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1768 250 70 / 12; child: linear-gradient { bounds: 544 1768 250 70; start: 544 1768; end: 794 1838; stops: 0 rgb(15,90,200), 1 rgb(250,180,120); } }
+  border { outline: 544 1768 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 90 hello GSK"; offset: 560 1812; color: white; }
+  outset-shadow { outline: 812 1768 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1768 250 70 / 12; child: linear-gradient { bounds: 812 1768 250 70; start: 812 1768; end: 1062 1838; stops: 0 rgb(52,90,200), 1 rgb(250,233,120); } }
+  border { outline: 812 1768 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 91 hello GSK"; offset: 828 1812; color: white; }
+  outset-shadow { outline: 8 1848 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1848 250 70 / 12; child: linear-gradient { bounds: 8 1848 250 70; start: 8 1848; end: 258 1918; stops: 0 rgb(89,90,200), 1 rgb(250,31,120); } }
+  border { outline: 8 1848 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 92 hello GSK"; offset: 24 1892; color: white; }
+  outset-shadow { outline: 276 1848 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1848 250 70 / 12; child: linear-gradient { bounds: 276 1848 250 70; start: 276 1848; end: 526 1918; stops: 0 rgb(126,90,200), 1 rgb(250,84,120); } }
+  border { outline: 276 1848 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 93 hello GSK"; offset: 292 1892; color: white; }
+  outset-shadow { outline: 544 1848 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1848 250 70 / 12; child: linear-gradient { bounds: 544 1848 250 70; start: 544 1848; end: 794 1918; stops: 0 rgb(163,90,200), 1 rgb(250,137,120); } }
+  border { outline: 544 1848 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 94 hello GSK"; offset: 560 1892; color: white; }
+  outset-shadow { outline: 812 1848 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1848 250 70 / 12; child: linear-gradient { bounds: 812 1848 250 70; start: 812 1848; end: 1062 1918; stops: 0 rgb(200,90,200), 1 rgb(250,190,120); } }
+  border { outline: 812 1848 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 95 hello GSK"; offset: 828 1892; color: white; }
+  outset-shadow { outline: 8 1928 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 1928 250 70 / 12; child: linear-gradient { bounds: 8 1928 250 70; start: 8 1928; end: 258 1998; stops: 0 rgb(237,90,200), 1 rgb(250,243,120); } }
+  border { outline: 8 1928 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 96 hello GSK"; offset: 24 1972; color: white; }
+  outset-shadow { outline: 276 1928 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 1928 250 70 / 12; child: linear-gradient { bounds: 276 1928 250 70; start: 276 1928; end: 526 1998; stops: 0 rgb(19,90,200), 1 rgb(250,41,120); } }
+  border { outline: 276 1928 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 97 hello GSK"; offset: 292 1972; color: white; }
+  outset-shadow { outline: 544 1928 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 1928 250 70 / 12; child: linear-gradient { bounds: 544 1928 250 70; start: 544 1928; end: 794 1998; stops: 0 rgb(56,90,200), 1 rgb(250,94,120); } }
+  border { outline: 544 1928 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 98 hello GSK"; offset: 560 1972; color: white; }
+  outset-shadow { outline: 812 1928 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 1928 250 70 / 12; child: linear-gradient { bounds: 812 1928 250 70; start: 812 1928; end: 1062 1998; stops: 0 rgb(93,90,200), 1 rgb(250,147,120); } }
+  border { outline: 812 1928 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 99 hello GSK"; offset: 828 1972; color: white; }
+  outset-shadow { outline: 8 2008 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 2008 250 70 / 12; child: linear-gradient { bounds: 8 2008 250 70; start: 8 2008; end: 258 2078; stops: 0 rgb(130,90,200), 1 rgb(250,200,120); } }
+  border { outline: 8 2008 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 100 hello GSK"; offset: 24 2052; color: white; }
+  outset-shadow { outline: 276 2008 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 2008 250 70 / 12; child: linear-gradient { bounds: 276 2008 250 70; start: 276 2008; end: 526 2078; stops: 0 rgb(167,90,200), 1 rgb(250,253,120); } }
+  border { outline: 276 2008 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 101 hello GSK"; offset: 292 2052; color: white; }
+  outset-shadow { outline: 544 2008 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 2008 250 70 / 12; child: linear-gradient { bounds: 544 2008 250 70; start: 544 2008; end: 794 2078; stops: 0 rgb(204,90,200), 1 rgb(250,51,120); } }
+  border { outline: 544 2008 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 102 hello GSK"; offset: 560 2052; color: white; }
+  outset-shadow { outline: 812 2008 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 2008 250 70 / 12; child: linear-gradient { bounds: 812 2008 250 70; start: 812 2008; end: 1062 2078; stops: 0 rgb(241,90,200), 1 rgb(250,104,120); } }
+  border { outline: 812 2008 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 103 hello GSK"; offset: 828 2052; color: white; }
+  outset-shadow { outline: 8 2088 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 2088 250 70 / 12; child: linear-gradient { bounds: 8 2088 250 70; start: 8 2088; end: 258 2158; stops: 0 rgb(23,90,200), 1 rgb(250,157,120); } }
+  border { outline: 8 2088 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 104 hello GSK"; offset: 24 2132; color: white; }
+  outset-shadow { outline: 276 2088 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 2088 250 70 / 12; child: linear-gradient { bounds: 276 2088 250 70; start: 276 2088; end: 526 2158; stops: 0 rgb(60,90,200), 1 rgb(250,210,120); } }
+  border { outline: 276 2088 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 105 hello GSK"; offset: 292 2132; color: white; }
+  outset-shadow { outline: 544 2088 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 2088 250 70 / 12; child: linear-gradient { bounds: 544 2088 250 70; start: 544 2088; end: 794 2158; stops: 0 rgb(97,90,200), 1 rgb(250,8,120); } }
+  border { outline: 544 2088 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 106 hello GSK"; offset: 560 2132; color: white; }
+  outset-shadow { outline: 812 2088 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 2088 250 70 / 12; child: linear-gradient { bounds: 812 2088 250 70; start: 812 2088; end: 1062 2158; stops: 0 rgb(134,90,200), 1 rgb(250,61,120); } }
+  border { outline: 812 2088 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 107 hello GSK"; offset: 828 2132; color: white; }
+  outset-shadow { outline: 8 2168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 2168 250 70 / 12; child: linear-gradient { bounds: 8 2168 250 70; start: 8 2168; end: 258 2238; stops: 0 rgb(171,90,200), 1 rgb(250,114,120); } }
+  border { outline: 8 2168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 108 hello GSK"; offset: 24 2212; color: white; }
+  outset-shadow { outline: 276 2168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 2168 250 70 / 12; child: linear-gradient { bounds: 276 2168 250 70; start: 276 2168; end: 526 2238; stops: 0 rgb(208,90,200), 1 rgb(250,167,120); } }
+  border { outline: 276 2168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 109 hello GSK"; offset: 292 2212; color: white; }
+  outset-shadow { outline: 544 2168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 2168 250 70 / 12; child: linear-gradient { bounds: 544 2168 250 70; start: 544 2168; end: 794 2238; stops: 0 rgb(245,90,200), 1 rgb(250,220,120); } }
+  border { outline: 544 2168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 110 hello GSK"; offset: 560 2212; color: white; }
+  outset-shadow { outline: 812 2168 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 2168 250 70 / 12; child: linear-gradient { bounds: 812 2168 250 70; start: 812 2168; end: 1062 2238; stops: 0 rgb(27,90,200), 1 rgb(250,18,120); } }
+  border { outline: 812 2168 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 111 hello GSK"; offset: 828 2212; color: white; }
+  outset-shadow { outline: 8 2248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 2248 250 70 / 12; child: linear-gradient { bounds: 8 2248 250 70; start: 8 2248; end: 258 2318; stops: 0 rgb(64,90,200), 1 rgb(250,71,120); } }
+  border { outline: 8 2248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 112 hello GSK"; offset: 24 2292; color: white; }
+  outset-shadow { outline: 276 2248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 2248 250 70 / 12; child: linear-gradient { bounds: 276 2248 250 70; start: 276 2248; end: 526 2318; stops: 0 rgb(101,90,200), 1 rgb(250,124,120); } }
+  border { outline: 276 2248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 113 hello GSK"; offset: 292 2292; color: white; }
+  outset-shadow { outline: 544 2248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 2248 250 70 / 12; child: linear-gradient { bounds: 544 2248 250 70; start: 544 2248; end: 794 2318; stops: 0 rgb(138,90,200), 1 rgb(250,177,120); } }
+  border { outline: 544 2248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 114 hello GSK"; offset: 560 2292; color: white; }
+  outset-shadow { outline: 812 2248 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 2248 250 70 / 12; child: linear-gradient { bounds: 812 2248 250 70; start: 812 2248; end: 1062 2318; stops: 0 rgb(175,90,200), 1 rgb(250,230,120); } }
+  border { outline: 812 2248 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 115 hello GSK"; offset: 828 2292; color: white; }
+  outset-shadow { outline: 8 2328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 8 2328 250 70 / 12; child: linear-gradient { bounds: 8 2328 250 70; start: 8 2328; end: 258 2398; stops: 0 rgb(212,90,200), 1 rgb(250,28,120); } }
+  border { outline: 8 2328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 116 hello GSK"; offset: 24 2372; color: white; }
+  outset-shadow { outline: 276 2328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 276 2328 250 70 / 12; child: linear-gradient { bounds: 276 2328 250 70; start: 276 2328; end: 526 2398; stops: 0 rgb(249,90,200), 1 rgb(250,81,120); } }
+  border { outline: 276 2328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 117 hello GSK"; offset: 292 2372; color: white; }
+  outset-shadow { outline: 544 2328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 544 2328 250 70 / 12; child: linear-gradient { bounds: 544 2328 250 70; start: 544 2328; end: 794 2398; stops: 0 rgb(31,90,200), 1 rgb(250,134,120); } }
+  border { outline: 544 2328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 118 hello GSK"; offset: 560 2372; color: white; }
+  outset-shadow { outline: 812 2328 250 70 / 12; color: rgba(0,0,0,0.5); dx: 0; dy: 3; spread: 0; blur: 12; }
+  rounded-clip { clip: 812 2328 250 70 / 12; child: linear-gradient { bounds: 812 2328 250 70; start: 812 2328; end: 1062 2398; stops: 0 rgb(68,90,200), 1 rgb(250,187,120); } }
+  border { outline: 812 2328 250 70 / 12; widths: 2; colors: rgba(255,255,255,0.6); }
+  text { font: "Cantarell 22"; glyphs: "Card 119 hello GSK"; offset: 828 2372; color: white; }
+  blur { blur: 16; child: container { color { bounds: 100 900 880 500; color: rgba(255,255,255,0.3); } text { font: "Cantarell 60"; glyphs: "Blurred text"; offset: 140 1180; color: yellow; } } }
+}

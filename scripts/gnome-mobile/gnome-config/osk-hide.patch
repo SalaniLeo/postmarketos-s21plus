@@ -1,0 +1,179 @@
+# NOTE: This file is no longer up to date — it references dates older than 2026-11-15.
+
+--- a/js/ui/keyboard.js	2026-11-14 22:32:05.994496342 +0100
++++ b/js/ui/keyboard.js	2026-11-14 22:33:26.347662971 +0100
+@@ -30,6 +30,11 @@
+ const KEY_RELEASE_TIMEOUT = 50;
+ const BACKSPACE_WORD_DELETE_THRESHOLD = 50;
+ 
++// T2S (GM11): hide the OSK when the user taps outside any text input (Android-like).
++const T2S_OSK_DEBUG = GLib.getenv('T2S_OSK_DEBUG') === '1';
++const T2S_TAP_MOVE_PX = 16;      // more movement than this = scroll/drag, not a tap
++const T2S_DECIDE_MS = 150;       // after release: let a tapped text field re-request the OSK first
++
+ const AspectContainer = GObject.registerClass(
+ class AspectContainer extends St.Widget {
+     _init(params) {
+@@ -702,6 +707,11 @@
+     }
+ 
+     _onDestroy() {
++        if (this._t2sDecideId) {
++            GLib.source_remove(this._t2sDecideId);
++            this._t2sDecideId = 0;
++        }
++        global.stage.disconnectObject(this);
+         if (this._boxPointer) {
+             this._boxPointer.destroy();
+             this._boxPointer = null;
+@@ -1602,6 +1612,12 @@
+         this._keyboardVisible = false;
+         this._keyboardRequested = false;
+ 
++        this._t2sTap = null;
++        this._t2sDecideId = 0;
++        this._t2sOpenedUs = 0;
++        global.stage.connectObject(
++            'captured-event', this._t2sOnStageEvent.bind(this), this);
++
+         Main.layoutManager.connectObject(
+             'monitors-changed', this._relayout.bind(this),
+             'notify::is-phone', () => {
+@@ -1926,6 +1942,129 @@
+             this._setActiveLevel('default');
+     }
+ 
++    _t2sLog(msg) {
++        if (T2S_OSK_DEBUG)
++            log(`[t2s-osk] ${msg}`);
++    }
++
++    // True if actor is (inside) the OSK, its popups, or the key-focused text entry.
++    _t2sClassifyTarget(actor) {
++        const focus = global.stage.key_focus;
++        const entryParent = focus instanceof Clutter.Text ? focus.get_parent() : null;
++        for (let a = actor; a; a = a.get_parent()) {
++            if (a === this || a === Main.layoutManager.keyboardBox ||
++                a._extendedKeys || a.extendedKey)
++                return 'osk';
++            if (focus instanceof Clutter.Text &&
++                (a === focus || (entryParent instanceof St.Entry && a === entryParent)))
++                return 'focused-text';
++        }
++        return null;
++    }
++
++    _t2sOnStageEvent(stage, event) {
++        try {
++            this._t2sHandleEvent(event);
++        } catch (e) {
++            log(`[t2s-osk] error: ${e}`);
++        }
++        return Clutter.EVENT_PROPAGATE;
++    }
++
++    _t2sHandleEvent(event) {
++        const type = event.type();
++        const T = Clutter.EventType;
++        const isTouch = type === T.TOUCH_BEGIN || type === T.TOUCH_UPDATE ||
++            type === T.TOUCH_END || type === T.TOUCH_CANCEL;
++        const isPtr = type === T.BUTTON_PRESS || type === T.BUTTON_RELEASE ||
++            type === T.MOTION;
++        if (!isTouch && !isPtr)
++            return;
++
++        const seq = isTouch ? event.get_event_sequence() : null;
++        const tap = this._t2sTap;
++
++        if (type === T.TOUCH_BEGIN || type === T.BUTTON_PRESS) {
++            if (type === T.BUTTON_PRESS && event.get_button() !== Clutter.BUTTON_PRIMARY)
++                return;
++            if (tap && type === T.BUTTON_PRESS && tap.seq)
++                return; // emulated pointer duplicate of a touch
++            if (tap && type === T.TOUCH_BEGIN && tap.seq !== seq) {
++                tap.cancelled = true; // second finger: multi-touch gesture
++                return;
++            }
++            if (!this._keyboardRequested && !this._keyboardVisible) {
++                this._t2sTap = null;
++                return;
++            }
++            const [x, y] = event.get_coords();
++            const actor = global.stage.get_event_actor(event);
++            const target = this._t2sClassifyTarget(actor);
++            this._t2sTap = {seq, x, y, us: GLib.get_monotonic_time(), target, cancelled: false};
++            this._t2sLog(`press target=${target ?? 'outside'} actor=${actor}`);
++            return;
++        }
++
++        if (!tap)
++            return;
++
++        if (type === T.TOUCH_UPDATE || type === T.MOTION) {
++            if (isTouch && tap.seq !== seq)
++                return;
++            if (type === T.MOTION && tap.seq)
++                return;
++            const [x, y] = event.get_coords();
++            if (Math.hypot(x - tap.x, y - tap.y) > T2S_TAP_MOVE_PX)
++                tap.cancelled = true;
++            return;
++        }
++
++        if (type === T.TOUCH_CANCEL) {
++            if (tap.seq === seq)
++                this._t2sTap = null;
++            return;
++        }
++
++        // TOUCH_END / BUTTON_RELEASE
++        if (type === T.TOUCH_END && tap.seq !== seq)
++            return;
++        if (type === T.BUTTON_RELEASE && (tap.seq || event.get_button() !== Clutter.BUTTON_PRIMARY))
++            return;
++        this._t2sTap = null;
++        if (tap.cancelled || tap.target) {
++            this._t2sLog(`release: keep (cancelled=${tap.cancelled} target=${tap.target})`);
++            return;
++        }
++        if (this._t2sDecideId)
++            GLib.source_remove(this._t2sDecideId);
++        this._t2sDecideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, T2S_DECIDE_MS, () => {
++            this._t2sDecideId = 0;
++            this._t2sDecide(tap);
++            return GLib.SOURCE_REMOVE;
++        });
++        GLib.Source.set_name_by_id(this._t2sDecideId, '[gnome-shell] osk tap decide');
++    }
++
++    _t2sDecide(tap) {
++        if (!this._keyboardRequested && !this._keyboardVisible)
++            return;
++        // A text field was tapped (client re-enabled text input / shell entry took focus): keep.
++        if (this._t2sOpenedUs > tap.us) {
++            this._t2sLog('decide: keyboard (re)requested since press, keep');
++            return;
++        }
++        const focus = global.stage.key_focus;
++        // Shell-native entry kept key focus on an empty-space tap: drop it so a later tap on
++        // the entry re-grabs focus and re-opens the OSK (St.Entry only opens on focus change).
++        if (focus instanceof Clutter.Text) {
++            this._t2sLog('decide: hide, releasing key focus from shell text');
++            global.stage.set_key_focus(null);
++        } else {
++            this._t2sLog('decide: hide (client text input stays enabled, OSK only)');
++        }
++        this.close();
++    }
++
+     _onKeyFocusChanged() {
+         let focus = global.stage.key_focus;
+ 
+@@ -2397,6 +2536,7 @@
+     open() {
+         this._clearShowIdle();
+         this._keyboardRequested = true;
++        this._t2sOpenedUs = GLib.get_monotonic_time();
+ 
+         if (this._keyboardVisible)
+             return;

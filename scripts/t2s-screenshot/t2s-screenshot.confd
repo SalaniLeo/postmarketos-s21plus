@@ -1,0 +1,3 @@
+# yes: Volume-Down + Power takes a screenshot (the daemon grabs both buttons and
+# passes them on to the session through a virtual keyboard); no: leave the buttons alone
+T2S_SCREENSHOT="yes"

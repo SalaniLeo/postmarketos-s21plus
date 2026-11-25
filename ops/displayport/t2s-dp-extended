@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run as the logged-in desktop user, not root.
+set -eu
+case "${1:-watch}" in
+    watch|start)
+        exec python3 /usr/local/lib/t2s-displayport/dock-controller.py
+        ;;
+    once)
+        export T2S_DP_GPU_COPY="${T2S_DP_GPU_COPY:-1}"
+        exec python3 /usr/local/lib/t2s-displayport/extended-session.py
+        ;;
+    stop)
+        exec python3 - <<'PY'
+import os
+import signal
+from pathlib import Path
+r = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+for name, expected in [('t2s-dp-dock.pid', b'/dock-controller.py'),
+                       ('t2s-dp-extended.pid', b'/extended-session.py')]:
+    p = r / name
+    if p.exists():
+        try:
+            pid = int(p.read_text())
+            if pid > 1 and expected in Path(f'/proc/{pid}/cmdline').read_bytes():
+                os.kill(pid, signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+PY
+        ;;
+    *) echo 'usage: t2s-dp-extended [watch|once|stop]' >&2; exit 2 ;;
+esac

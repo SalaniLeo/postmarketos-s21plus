@@ -1,0 +1,5 @@
+#!/bin/sh
+# /etc/local.d/t2s-dm-guard.start (GM10): starts the display-manager boot guard independently of the t2s-dm service
+# (covers the case that t2s-dm itself failed). Single instance: the guard checks /run/t2s-dm-guard.pid.
+[ -x /usr/local/sbin/t2s-dm-guard ] && nohup setsid /usr/local/sbin/t2s-dm-guard watch </dev/null >/dev/null 2>&1 &
+exit 0

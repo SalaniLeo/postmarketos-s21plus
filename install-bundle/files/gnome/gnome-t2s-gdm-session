@@ -1,0 +1,21 @@
+#!/bin/sh
+# /usr/local/bin/gnome-t2s-gdm-session - "GNOME Mobile" session started by GDM (samsung-t2s, GM10).
+# Plain gnome-session: under GDM the real screenShield/GDM auth exist, so none of the greetd-only
+# G_RESOURCE_OVERLAYS (/usr/local/bin/gnome-t2s-session) are used. Scale/power policy come from
+# the schema override 90_t2s-gnome-mobile (system-wide) and mutter's automatic scale 3.
+LOGDIR=$HOME/.local/state/gnome-t2s
+mkdir -p "$LOGDIR"
+[ -f "$LOGDIR/gdm-session.log" ] && mv -f "$LOGDIR/gdm-session.log" "$LOGDIR/gdm-session.log.old"
+exec >>"$LOGDIR/gdm-session.log" 2>&1
+# GM13: shell answers gnome-session QueryEndSession/EndSession (Log Out works). Revert: delete the next 2 lines.
+if [ -f /usr/local/share/gnome-t2s/overlay/ui/main.js ]; then G_RESOURCE_OVERLAYS="${G_RESOURCE_OVERLAYS:+$G_RESOURCE_OVERLAYS:}/org/gnome/shell/ui/main.js=/usr/local/share/gnome-t2s/overlay/ui/main.js"; export G_RESOURCE_OVERLAYS; fi
+# GM14: lock-screen PIN keypad takes any-length password; OK key submits (overlays gdm/authPrompt.js, ui/unlockDialog.js). Revert: delete the next 2 lines.
+if [ -f /usr/local/share/gnome-t2s/overlay/ui/unlockDialog.js ] && [ -f /usr/local/share/gnome-t2s/overlay/gdm/authPrompt.js ]; then G_RESOURCE_OVERLAYS="${G_RESOURCE_OVERLAYS:+$G_RESOURCE_OVERLAYS:}/org/gnome/shell/ui/unlockDialog.js=/usr/local/share/gnome-t2s/overlay/ui/unlockDialog.js:/org/gnome/shell/gdm/authPrompt.js=/usr/local/share/gnome-t2s/overlay/gdm/authPrompt.js"; export G_RESOURCE_OVERLAYS; fi
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome DESKTOP_SESSION=gnome
+export LANG="${LANG:-C.UTF-8}"
+[ -f /etc/profile.d/flatpak.sh ] && . /etc/profile.d/flatpak.sh
+echo "== $(date) gnome-t2s-gdm-session pid $$ session=${XDG_SESSION_ID:-?} seat=${XDG_SEAT:-?} vt=${XDG_VTNR:-?} bus=${DBUS_SESSION_BUS_ADDRESS:-none}"
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+	exec dbus-run-session -- gnome-session "$@"
+fi
+exec gnome-session "$@"

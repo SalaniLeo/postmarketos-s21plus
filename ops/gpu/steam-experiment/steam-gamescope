@@ -1,0 +1,14 @@
+#!/bin/sh
+# Primary child of gamescope in the "Steam (gamescope)" GDM session: Steam Big Picture in the
+# chroot, in the foreground (the session ends when Steam exits). Guarded like steam-phone, plus
+# a memory floor.
+D=/home/user/steam-exp
+cd "$D" || exit 1
+./prepare-timer.sh || exit 1
+rm -f /dev/shm/u10000-Shm_* /dev/shm/u10000-ValveIPC* /dev/shm/fex-*-stats /dev/shm/mono.*
+# Pause Steam's slow decorative CSS animations (they keep the GPU at full clock on a static screen).
+# Needs debian/home/user/.local/share/Steam/.cef-enable-remote-debugging (DevTools on 127.0.0.1:8080).
+python3 "$D/cdp-eval.py" --calm > calm.log 2>&1 &
+# Focus the game window when it appears (Steam does not set the base layer for it).
+"$D/gs-focus-watch.sh" > focus.log 2>&1 &
+EXTRA_ENV="LD_LIBRARY_PATH=/usr/local/lib/t2s-gl vblank_mode=0 $EXTRA_ENV" MAXT=${MAXT:-82} LIMIT=${LIMIT:-86400} MINFREE=${MINFREE:-700} exec ./guard.sh ./enter.sh sh -c 'exec taskset -c 0-6 ~/run-steam.sh -gamepadui "$@"' sh "$@" > steam.log 2>&1 < /dev/null

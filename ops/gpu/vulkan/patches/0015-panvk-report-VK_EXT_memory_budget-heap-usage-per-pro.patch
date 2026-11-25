@@ -1,0 +1,88 @@
+From 790a5943bf6482052945de763c5cbf9aa55f641e Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 12:03:24 +0100
+Subject: [PATCH 15/20] panvk: report VK_EXT_memory_budget heap usage per
+ process
+
+heapUsage is an estimate of what the process uses, so allocations made
+through one VkInstance must show up in the budget queried through another
+(dEQP-VK.info.device_memory_budget_multi_instance). Count the allocated
+VkDeviceMemory bytes in one process-wide counter instead of one per
+physical device.
+---
+ src/panfrost/vulkan/panvk_device_memory.c   | 7 ++-----
+ src/panfrost/vulkan/panvk_physical_device.c | 4 +++-
+ src/panfrost/vulkan/panvk_physical_device.h | 5 ++++-
+ 3 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
+index d0b977a..5dad7c3 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -322,7 +322,7 @@ panvk_AllocateMemory(VkDevice _device,
+ 
+    panvk_memory_emit_report(device, mem, pAllocateInfo, VK_SUCCESS);
+ 
+-   p_atomic_add(&physical_device->memory.heap_used,
++   p_atomic_add(&panvk_heap_used,
+                 (uint64_t)pan_kmod_bo_size(mem->bo));
+ 
+    *pMem = panvk_device_memory_to_handle(mem);
+@@ -354,10 +354,7 @@ panvk_FreeMemory(VkDevice _device, VkDeviceMemory _mem,
+    if (mem == NULL)
+       return;
+ 
+-   struct panvk_physical_device *physical_device =
+-      to_panvk_physical_device(device->vk.physical);
+-
+-   p_atomic_add(&physical_device->memory.heap_used,
++   p_atomic_add(&panvk_heap_used,
+                 -((int64_t)pan_kmod_bo_size(mem->bo)));
+ 
+    if (device->debug.decode_ctx) {
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 92852de..bef6433 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -48,6 +48,8 @@
+ 
+ #include "genxml/gen_macros.h"
+ 
++alignas(8) uint64_t panvk_heap_used;
++
+ #define PER_ARCH_FUNCS(_ver)                                                   \
+    void panvk_v##_ver##_get_physical_device_extensions(                        \
+       const struct panvk_physical_device *device,                              \
+@@ -1370,7 +1372,7 @@ panvk_GetPhysicalDeviceMemoryProperties2(
+       case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT: {
+          VkPhysicalDeviceMemoryBudgetPropertiesEXT *p = (void *)ext;
+ 
+-         uint64_t used = p_atomic_read(&physical_device->memory.heap_used);
++         uint64_t used = p_atomic_read(&panvk_heap_used);
+          uint64_t heap_size = physical_device->memory.heaps[0].size;
+ 
+          /* From the Vulkan 1.3.278 spec:
+diff --git a/src/panfrost/vulkan/panvk_physical_device.h b/src/panfrost/vulkan/panvk_physical_device.h
+index 317fd46..09df0bf 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -71,7 +71,6 @@ struct panvk_physical_device {
+       uint32_t type_count;
+ 
+       uint64_t max_supported_va;
+-      alignas(8) uint64_t heap_used;
+    } memory;
+ 
+    struct vk_sync_type drm_syncobj_type;
+@@ -147,4 +146,8 @@ void panvk_per_arch(get_physical_device_properties)(
+    struct vk_properties *properties);
+ #endif
+ 
++/* VkDeviceMemory bytes allocated by this process on all panvk devices:
++ * VK_EXT_memory_budget heap usage is per process, not per instance. */
++extern uint64_t panvk_heap_used;
++
+ #endif
+-- 
+2.56.1
+

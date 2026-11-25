@@ -1,0 +1,218 @@
+From 940bb88d910fb27f969886a1851e357db30dccff Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 00:59:07 +0100
+Subject: [PATCH 11/13] panvk: reuse freed VkDeviceMemory BOs on the panfrost
+ kmod
+
+---
+ src/panfrost/vulkan/panvk_device.h        |  12 +++
+ src/panfrost/vulkan/panvk_device_memory.c | 104 +++++++++++++++++++++-
+ src/panfrost/vulkan/panvk_device_memory.h |   3 +
+ src/panfrost/vulkan/panvk_vX_device.c     |   4 +
+ 4 files changed, 119 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index a985c33..fe7c10f 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -52,6 +52,8 @@ enum panvk_queue_family {
+    PANVK_QUEUE_FAMILY_COUNT,
+ };
+ 
++#define PANVK_MEM_CACHE_MAX_BOS 8
++
+ struct panvk_device {
+    struct vk_device vk;
+ 
+@@ -64,6 +66,16 @@ struct panvk_device {
+       bool extended_range;
+    } as;
+ 
++   /* VkDeviceMemory BOs freed by the application, kept for reuse by a later
++    * allocation of the same size (panfrost kmod only, see
++    * panvk_device_memory.c). */
++   struct {
++      simple_mtx_t lock;
++      struct pan_kmod_bo *bos[PANVK_MEM_CACHE_MAX_BOS];
++      uint32_t count;
++      uint64_t size;
++   } mem_cache;
++
+    struct {
+       struct pan_kmod_vm *vm;
+       struct pan_kmod_dev *dev;
+diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
+index 73cf8eb..d0b977a 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -18,6 +18,95 @@
+ #include "vk_debug_utils.h"
+ #include "vk_log.h"
+ 
++/* The panfrost kernel driver zeroes, cache-cleans and GPU-maps every page of
++ * a new BO, and frees them again on GEM_CLOSE. Applications that allocate and
++ * free the same sizes every frame (GTK's Vulkan renderer: render target and
++ * offscreen images) spent ~3 ms per frame there. Keep up to
++ * PANVK_MEM_CACHE_MAX_BOS freed, non-exportable BOs (64 MiB in total, 32 MiB
++ * each) marked purgeable (MADVISE DONTNEED) and hand them back for an
++ * allocation of the same size and flags. The spec forbids freeing memory
++ * still used by pending work, and the panfrost kmod keeps the GPU mapping
++ * until the BO is destroyed, so a cached BO is idle and keeps its VA. */
++#define PANVK_MEM_CACHE_MAX_SIZE (64ull << 20)
++#define PANVK_MEM_CACHE_MAX_BO_SIZE (32ull << 20)
++
++static bool
++mem_cache_enabled(struct panvk_device *device)
++{
++   return device->kmod.vm->flags & PAN_KMOD_VM_FLAG_AUTO_VA;
++}
++
++static void
++mem_cache_drop(struct panvk_device *device, uint32_t idx)
++{
++   device->mem_cache.size -= device->mem_cache.bos[idx]->size;
++   device->mem_cache.count--;
++   memmove(&device->mem_cache.bos[idx], &device->mem_cache.bos[idx + 1],
++           (device->mem_cache.count - idx) * sizeof(device->mem_cache.bos[0]));
++}
++
++static struct pan_kmod_bo *
++mem_cache_get(struct panvk_device *device, uint64_t size, uint32_t flags)
++{
++   struct pan_kmod_bo *bo = NULL;
++
++   if (!mem_cache_enabled(device))
++      return NULL;
++
++   simple_mtx_lock(&device->mem_cache.lock);
++   for (uint32_t i = device->mem_cache.count; i-- > 0;) {
++      if (device->mem_cache.bos[i]->size == size &&
++          device->mem_cache.bos[i]->flags == flags) {
++         bo = device->mem_cache.bos[i];
++         mem_cache_drop(device, i);
++         break;
++      }
++   }
++   simple_mtx_unlock(&device->mem_cache.lock);
++
++   /* The kernel may have purged the pages under memory pressure. */
++   if (bo && !pan_kmod_bo_make_unevictable(bo)) {
++      pan_kmod_bo_put(bo);
++      bo = NULL;
++   }
++
++   return bo;
++}
++
++static void
++mem_cache_put(struct panvk_device *device, struct pan_kmod_bo *bo)
++{
++   if (!mem_cache_enabled(device) || !bo->exclusive_vm ||
++       bo->size > PANVK_MEM_CACHE_MAX_BO_SIZE) {
++      pan_kmod_bo_put(bo);
++      return;
++   }
++
++   pan_kmod_bo_make_evictable(bo);
++
++   simple_mtx_lock(&device->mem_cache.lock);
++   while (device->mem_cache.count &&
++          (device->mem_cache.count == PANVK_MEM_CACHE_MAX_BOS ||
++           device->mem_cache.size + bo->size > PANVK_MEM_CACHE_MAX_SIZE)) {
++      struct pan_kmod_bo *old = device->mem_cache.bos[0];
++
++      mem_cache_drop(device, 0);
++      pan_kmod_bo_put(old);
++   }
++   device->mem_cache.bos[device->mem_cache.count++] = bo;
++   device->mem_cache.size += bo->size;
++   simple_mtx_unlock(&device->mem_cache.lock);
++}
++
++void
++panvk_device_memory_cache_finish(struct panvk_device *device)
++{
++   for (uint32_t i = 0; i < device->mem_cache.count; i++)
++      pan_kmod_bo_put(device->mem_cache.bos[i]);
++   device->mem_cache.count = 0;
++   device->mem_cache.size = 0;
++}
++
+ static void
+ panvk_memory_emit_report(struct panvk_device *device,
+                          const struct panvk_device_memory *mem,
+@@ -126,9 +215,16 @@ panvk_AllocateMemory(VkDevice _device,
+          bo_flags |= PAN_KMOD_BO_FLAG_WB_MMAP;
+ 
+       bo_flags = panvk_device_adjust_bo_flags(device, bo_flags);
+-      mem->bo = pan_kmod_bo_alloc(device->kmod.dev,
+-                                  can_be_exported ? NULL : device->kmod.vm,
+-                                  pAllocateInfo->allocationSize, bo_flags);
++      if (!can_be_exported &&
++          !(mem->vk.alloc_flags &
++            (VK_MEMORY_ALLOCATE_ZERO_INITIALIZE_BIT_EXT |
++             VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT)))
++         mem->bo = mem_cache_get(device, pAllocateInfo->allocationSize,
++                                 bo_flags);
++      if (!mem->bo)
++         mem->bo = pan_kmod_bo_alloc(device->kmod.dev,
++                                     can_be_exported ? NULL : device->kmod.vm,
++                                     pAllocateInfo->allocationSize, bo_flags);
+       if (!mem->bo) {
+          result = panvk_error(device, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+          goto err_destroy_mem;
+@@ -305,7 +401,7 @@ panvk_FreeMemory(VkDevice _device, VkDeviceMemory _mem,
+ 
+    panvk_memory_emit_report(device, mem, /* alloc_info */ NULL, VK_SUCCESS);
+ 
+-   pan_kmod_bo_put(mem->bo);
++   mem_cache_put(device, mem->bo);
+    vk_device_memory_destroy(&device->vk, pAllocator, &mem->vk);
+ }
+ 
+diff --git a/src/panfrost/vulkan/panvk_device_memory.h b/src/panfrost/vulkan/panvk_device_memory.h
+index 6fc545b..a0aea33 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.h
++++ b/src/panfrost/vulkan/panvk_device_memory.h
+@@ -27,6 +27,9 @@ struct panvk_device_memory {
+    } debug;
+ };
+ 
++struct panvk_device;
++void panvk_device_memory_cache_finish(struct panvk_device *device);
++
+ VK_DEFINE_NONDISP_HANDLE_CASTS(panvk_device_memory, vk.base, VkDeviceMemory,
+                                VK_OBJECT_TYPE_DEVICE_MEMORY)
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index f4f5c7f..ae01d53 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -20,6 +20,7 @@
+ #include "panvk_cmd_alloc.h"
+ #include "panvk_cmd_buffer.h"
+ #include "panvk_device.h"
++#include "panvk_device_memory.h"
+ #include "panvk_cmd_draw.h"
+ #include "panvk_entrypoints.h"
+ #include "panvk_instance.h"
+@@ -549,6 +550,7 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+ #endif
+ 
+    simple_mtx_init(&device->as.lock, mtx_plain);
++   simple_mtx_init(&device->mem_cache.lock, mtx_plain);
+ 
+    /* capture/replay requires a separate AS for fixed allocations. */
+    if (device->vk.enabled_features.bufferDeviceAddressCaptureReplay) {
+@@ -790,6 +792,8 @@ panvk_per_arch(destroy_device)(struct panvk_device *device,
+    panvk_priv_bo_unref(device->sample_positions);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
++   panvk_device_memory_cache_finish(device);
++   simple_mtx_destroy(&device->mem_cache.lock);
+    pan_kmod_vm_destroy(device->kmod.vm);
+    util_vma_heap_finish(&device->as.heap);
+    if (device->as.extended_range && (device->as.priv_heap != NULL)) {
+-- 
+2.56.1
+

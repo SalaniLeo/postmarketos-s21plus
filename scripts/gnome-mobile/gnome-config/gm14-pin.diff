@@ -1,0 +1,113 @@
+# NOTE: This file is no longer up to date — it references dates older than 2026-11-15.
+
+--- authPrompt.js.orig	2026-11-14 22:46:04.075648851 +0100
++++ authPrompt.js	2026-11-14 22:46:04.169024737 +0100
+@@ -48,6 +48,7 @@
+         'char': { param_types: [GObject.TYPE_STRING] },
+         'delete-last': {},
+         'delete-all': {},
++        'activate': {},
+         'show-full-keyboard': {},
+     },
+ }, class PinUnlockKeyboard extends St.Widget {
+@@ -81,19 +82,26 @@
+                 buttons.push(button);
+ 
+                 const isSpecialKey = number === 10 || number === 12;
++                // GM14: key 10 is now OK/Enter (emit 'activate'); long-press it for the full keyboard
+                 const numericKeyval = number === 11 ? 0 : number;
+ 
+                 if (isSpecialKey) {
+                     label = new St.Icon({
+                         x_align: Clutter.ActorAlign.CENTER,
+                         y_align: Clutter.ActorAlign.CENTER,
+-                        icon_name: number === 10 ? 'input-keyboard-symbolic' : 'edit-clear-symbolic',
++                        icon_name: number === 10 ? 'object-select-symbolic' : 'edit-clear-symbolic',
+                         style_class: 'pin-button icon',
+                     });
+ 
+                     if (number === 10) {
+                         button.connect('clicked',
++                            () => this.emit('activate'));
++
++                        const kbdPress = new Clutter.LongPressGesture();
++                        kbdPress.connect('recognize',
+                             () => this.emit('show-full-keyboard'));
++
++                        button.add_action(kbdPress);
+                     } else {
+                         button.connect('clicked',
+                             () => this.emit('delete-last'));
+@@ -147,20 +155,26 @@
+             vertical: false,
+         });
+ 
+-        this._totalNDigits = nDigits;
+-
+-        for (let i = 0; i < nDigits; i++) {
+-            const digitWidget = new St.Widget({
+-                style_class: 'digit',
+-            });
++        // GM14: variable length: nDigits is the minimum number of dots shown
++        this._minNDigits = nDigits;
++        this._totalNDigits = 0;
++        this._resize(nDigits);
++    }
+ 
+-            this.add_child(digitWidget);
++    _resize(n) {
++        while (this._totalNDigits < n) {
++            this.add_child(new St.Widget({style_class: 'digit'}));
++            this._totalNDigits++;
++        }
++        while (this._totalNDigits > n) {
++            this.get_child_at_index(this._totalNDigits - 1).destroy();
++            this._totalNDigits--;
+         }
+     }
+ 
+     setActiveDigits(nDigits) {
+-        if (nDigits < this._totalNDigits)
+-            this.setIsLoading(false);
++        this.setIsLoading(false);
++        this._resize(Math.max(this._minNDigits, nDigits));
+ 
+         for (let i = 0; i < this._totalNDigits; i++) {
+             const digit = this.get_child_at_index(i);
+--- unlockDialog.js.orig	2026-11-14 22:46:04.100030411 +0100
++++ unlockDialog.js	2026-11-14 22:46:04.171421325 +0100
+@@ -465,7 +465,7 @@
+ 
+     _ensureAuthPrompt() {
+         if (!this._authPrompt) {
+-            const pinEntryIndicator = new AuthPrompt.PinEntryIndicator(6);
++            const pinEntryIndicator = new AuthPrompt.PinEntryIndicator(4);
+       //      pinEntryIndicator.y_expand = true;
+             pinEntryIndicator.y_align = Clutter.ActorAlign.END;
+             pinEntryIndicator.x_align = Clutter.ActorAlign.CENTER;
+@@ -486,11 +486,6 @@
+             this._authPrompt._entry.clutter_text.connect('text-changed', () => {
+                 const textLen = this._authPrompt._entry.clutter_text.buffer.get_length();
+                 pinEntryIndicator.setActiveDigits(textLen);
+-
+-                if (textLen === 6 && pinEntryIndicator.visible) {
+-                    pinEntryIndicator.setIsLoading(true);
+-                    this._authPrompt._entry.clutter_text.activate();
+-                }
+             });
+ 
+             this._pinUnlockKeyboard.connect('char', (k, char) => {
+@@ -502,6 +497,13 @@
+             this._pinUnlockKeyboard.connect('delete-all', () => {
+                 this._authPrompt.clear();
+             });
++            // GM14: explicit OK/Enter key submits any-length password (no auto-submit at 6)
++            this._pinUnlockKeyboard.connect('activate', () => {
++                if (this._authPrompt._entry.clutter_text.buffer.get_length() > 0) {
++                    pinEntryIndicator.setIsLoading(true);
++                    this._authPrompt._entry.clutter_text.activate();
++                }
++            });
+             this._pinUnlockKeyboard.connect('show-full-keyboard', () => {
+                 if (pinEntryIndicator.visible) {
+                     this._authPrompt.mayShowEntry = true;

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Flashlight
+Comment=Toggle the rear flashlight
+Exec=/usr/local/bin/t2s-torch toggle
+TryExec=/usr/local/bin/t2s-torch
+Icon=weather-clear-symbolic
+Terminal=false
+Categories=Utility;
+StartupNotify=false

@@ -1,0 +1,29 @@
+#!/bin/sh
+# /usr/local/bin/t2s-steam-gamescope-session - "Steam (gamescope)" GDM session: gamescope on DRM only
+# with Steam Big Picture only (no GNOME), to leave more RAM for games. Exit Steam to log out.
+LOGDIR=$HOME/.local/state/gnome-t2s
+mkdir -p "$LOGDIR"
+[ -f "$LOGDIR/gamescope-session.log" ] && mv -f "$LOGDIR/gamescope-session.log" "$LOGDIR/gamescope-session.log.old"
+exec >>"$LOGDIR/gamescope-session.log" 2>&1
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+	exec dbus-run-session -- "$0" "$@"
+fi
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=gamescope LANG="${LANG:-C.UTF-8}"
+echo "== $(date) t2s-steam-gamescope-session pid $$ session=${XDG_SESSION_ID:-?} seat=${XDG_SEAT:-?}"
+# Speakers stay off; pulseaudio (GNOME autostarts it) keeps its muted sink state.
+amixer -c 0 cset "name=Left AMP Mute" Muted >/dev/null
+amixer -c 0 cset "name=Right AMP Mute" Muted >/dev/null
+pulseaudio --start --exit-idle-time=-1 --log-target=syslog
+# Only gamescope: its DRM backend drives the panel and composites on PanVK. gamescope opens the KMS node
+# the Vulkan device reports as DRM primary (card1, panfrost, no KMS); the card0-layer (T2S_GS_CARD0=1)
+# reports the display card0 (t2s_drm) instead. Panel is 1080x2400 portrait -> landscape.
+# Steam and games get the native 2400x1080 landscape output.
+t0=$(date +%s)
+T2S_GS_CARD0=1 gamescope --backend drm -e --force-orientation right --force-composition -W 2400 -H 1080 \
+	-w 2400 -h 1080 -- /home/user/steam-exp/steam-gamescope && exit 0
+[ $(($(date +%s) - t0)) -gt 20 ] && exit 1
+# Fallback when gamescope cannot start on DRM: mutter (no shell) as display server, gamescope as one
+# fullscreen Wayland client; mutter applies ~/.config/monitors.xml (landscape).
+echo "== gamescope DRM failed, falling back to mutter"
+exec mutter --wayland --display-server --no-x11 -- \
+	gamescope --backend wayland -f -w 1200 -h 540 -- /home/user/steam-exp/steam-gamescope

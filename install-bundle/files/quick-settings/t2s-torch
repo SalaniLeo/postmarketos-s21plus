@@ -1,0 +1,29 @@
+#!/bin/sh
+# Rear torch through the tested standard LED adapter; 20/40/60mA, max 10min.
+LED=/sys/class/leds/s21plus:white:torch/brightness
+TOKEN=/run/t2s-torch.token
+[ "$(id -u)" = 0 ] || exec sudo -n /usr/local/bin/t2s-torch "$@"
+[ -w "$LED" ] || { echo 'Flashlight adapter is not loaded.' >&2; exit 1; }
+case "${1:-toggle}" in
+    status) [ "$(cat "$LED")" = 0 ] && echo off || echo on ;;
+    off) printf 0 > "$LED"; rm -f "$TOKEN" ;;
+    toggle)
+        if [ "$(cat "$LED")" = 0 ]; then exec "$0" on; else exec "$0" off; fi ;;
+    on)
+        ma=${2:-60}; secs=600
+        [ "${3:-}" = -t ] && secs=${4:-}
+        case "$ma" in 20|40|60) ;; *) echo 'Choose 20, 40 or 60 mA.' >&2; exit 2 ;; esac
+        case "$secs" in ''|*[!0-9]*) echo 'Invalid timeout.' >&2; exit 2 ;; esac
+        [ "$secs" -ge 1 ] && [ "$secs" -le 600 ] || exit 2
+        token=$(cat /proc/sys/kernel/random/uuid)
+        printf '%s\n' "$token" > "$TOKEN"
+        printf '%s' "$((ma / 20))" > "$LED" || exit 1
+        ( sleep "$secs"
+          if [ "$(cat "$TOKEN" 2>/dev/null)" = "$token" ]; then
+              printf 0 > "$LED"
+              rm -f "$TOKEN"
+          fi
+        ) </dev/null >/dev/null 2>&1 &
+        ;;
+    *) echo 'Usage: t2s-torch [toggle|off|status|on [20|40|60] [-t seconds]]' >&2; exit 2 ;;
+esac

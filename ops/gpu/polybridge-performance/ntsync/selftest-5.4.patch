@@ -1,0 +1,23 @@
+--- ops/gpu/polybridge-performance/ntsync/upstream/selftest.c	2026-11-20 02:48:17.492549349 +0100
++++ ops/gpu/polybridge-performance/ntsync/selftest.c	2026-11-20 02:52:28.194790619 +0100
+@@ -11,8 +11,8 @@
+ #include <fcntl.h>
+ #include <time.h>
+ #include <pthread.h>
+-#include <linux/ntsync.h>
+-#include "../../kselftest_harness.h"
++#include "ntsync.h"
++#include "kselftest_harness.h"
+ 
+ static int read_sem_state(int sem, __u32 *count, __u32 *max)
+ {
+@@ -968,7 +968,8 @@
+ 	auto_event_args.manual = false;
+ 	auto_event_args.signaled = true;
+ 	objs[3] = ioctl(fd, NTSYNC_IOC_CREATE_EVENT, &auto_event_args);
+-	EXPECT_EQ(0, objs[3]);
++	/* CREATE_EVENT returns a new fd, as in the other creation checks. */
++	EXPECT_LE(0, objs[3]);
+ 
+ 	wait_args.timeout = get_abs_timeout(1000);
+ 	wait_args.objs = (uintptr_t)objs;

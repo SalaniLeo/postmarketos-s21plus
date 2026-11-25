@@ -1,0 +1,8 @@
+# /usr/share/glib-2.0/schemas/90_t2s-gnome-mobile.gschema.override (GM6, samsung-t2s)
+# Suspend is untested on t2s (no PM hooks in t2s_drm): never suspend on idle or power key.
+# gnome-shell-mobile maps power-button-action 'nothing' -> blank screen (and forces blank in phone layout).
+# Revert: rm this file && glib-compile-schemas /usr/share/glib-2.0/schemas
+[org.gnome.settings-daemon.plugins.power]
+sleep-inactive-battery-type='nothing'
+sleep-inactive-ac-type='nothing'
+power-button-action='nothing'

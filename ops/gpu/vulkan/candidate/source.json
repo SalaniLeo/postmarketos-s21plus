@@ -1,0 +1,249 @@
+{
+  "repository": "https://github.com/JimVulkan/mali-panvk",
+  "commit": "58f2c55854bd48b18df756edb11f187af9cd2fde",
+  "restored_from_commit": "81acb662a42dc122be7145fbb3360af6ee81391d",
+  "port_patch_sha256": "714e795b0d1c52af48aa343af9c139d1b6c68fd30108988a11c04c4ed6603dc2",
+  "restored_files": [
+    {
+      "file": "include/drm-uapi/README",
+      "sha256": "dc9d6c080e1d85df8d0eab31a63f7434cf08261ee86fb30339aebf8a9e606e50"
+    },
+    {
+      "file": "include/drm-uapi/amdgpu_drm.h",
+      "sha256": "146e8ecc1e8149bef028018437a2bdb100eeb99d981a336f973885fcaefe5055"
+    },
+    {
+      "file": "include/drm-uapi/asahi_drm.h",
+      "sha256": "69fe416b7294dfec4794217bd11379effd53caff4e86010bb803f1b34bdf5e89"
+    },
+    {
+      "file": "include/drm-uapi/d3dkmthk.h",
+      "sha256": "d3e56fb2ea5a4f733ab60b4f20444d03907c1d0fb7f8a843e971ccfb9850d80a"
+    },
+    {
+      "file": "include/drm-uapi/ethosu_accel.h",
+      "sha256": "8dd41fbe1cb4e7061931d36f83a86e8664359184087fd82a33c425d32fadbd02"
+    },
+    {
+      "file": "include/drm-uapi/etnaviv_drm.h",
+      "sha256": "63226644e8c128a5738b53629a7d33382423c9a759018acfe04c0828c411e860"
+    },
+    {
+      "file": "include/drm-uapi/gpu_scheduler.h",
+      "sha256": "5d232a1b89ac2d345000bc3e0740ccc4bc6e39f9b04a38815a7b2c1a669a078c"
+    },
+    {
+      "file": "include/drm-uapi/i915_drm.h",
+      "sha256": "318982ea3189b54886d3f67de0c07742cd39297c3c1d0497f0a40f446b5f4aa4"
+    },
+    {
+      "file": "include/drm-uapi/lima_drm.h",
+      "sha256": "118eafe604a7811402ab4d254a23038beac454e97d3ea03a7f96bc2382becf4e"
+    },
+    {
+      "file": "include/drm-uapi/mali_kbase_ioctl.h",
+      "sha256": "a1ba4412c683218a5057e82cbc866a2fe9938861135be600970c645e508700ec"
+    },
+    {
+      "file": "include/drm-uapi/msm_drm.h",
+      "sha256": "89f7e5248c4ffc59a564ba0f59f8dd2dbbb5cc9b4671c7d7b399a65e39765633"
+    },
+    {
+      "file": "include/drm-uapi/nouveau_drm.h",
+      "sha256": "8cc1e1dbca4ddc4dd4df0c888ff493f4ef2b10648e7102540c6c755627a720dc"
+    },
+    {
+      "file": "include/drm-uapi/pvr_drm.h",
+      "sha256": "29ba017ceed95d4f023bc76c349f4dabbff361f3afdacdcea07087342f445a4a"
+    },
+    {
+      "file": "include/drm-uapi/radeon_drm.h",
+      "sha256": "1dfa3a4185a75b3963eba9e4ba757cdf7aca503bea7708cf301197366faa5b8d"
+    },
+    {
+      "file": "include/drm-uapi/rknpu_ioctl.h",
+      "sha256": "1ff00219fa842a635baa91bb30bb7688383fa8543e6f3698e854a9a3e0e500ab"
+    },
+    {
+      "file": "include/drm-uapi/rocket_accel.h",
+      "sha256": "ad4535557bead4c118495dbfdfa7b88fa5666d0883b365ec388ed60300491ccc"
+    },
+    {
+      "file": "include/drm-uapi/sync_file.h",
+      "sha256": "97513c93330ddaaf38757c7eaf180e5f3b47884942196791b0d85073fcac37e8"
+    },
+    {
+      "file": "include/drm-uapi/tegra_drm.h",
+      "sha256": "8eb332378fa921708596a04a1222fbab875f43c49532fd36b699e492dcaaf792"
+    },
+    {
+      "file": "include/drm-uapi/v3d_drm.h",
+      "sha256": "4e02a6af8c7c585d8a3f9e04abe8fa5af3723f3d7ef0415c240329303005774d"
+    },
+    {
+      "file": "include/drm-uapi/vc4_drm.h",
+      "sha256": "f1ffa366621a643e4f81d4b0c15db46a8405a94a45cc08708cc8a702abdb3053"
+    },
+    {
+      "file": "include/drm-uapi/virtgpu_drm.h",
+      "sha256": "c98308e9f015388d7218fab64f1f1bbef53a27a450ef178ec21be19e6cafa0fa"
+    },
+    {
+      "file": "include/drm-uapi/xe_drm.h",
+      "sha256": "024555fa3a0c6152dc73026e103b1f8e2c0f348064e9e0ef90e5f0af2e5d3129"
+    },
+    {
+      "file": "include/pci_ids/crocus_pci_ids.h",
+      "sha256": "403b0aba8533e423b6ec2beb6c65a593db1ea4f31f16b4dcd1f543a8df0e95ff"
+    },
+    {
+      "file": "include/pci_ids/i830_pci_ids.h",
+      "sha256": "846ec74ed8a1b62588c8555dbeccc6b62cbdab7abef14f508db00ea217f6991d"
+    },
+    {
+      "file": "include/pci_ids/i915_pci_ids.h",
+      "sha256": "8c70284a774f1927030bb4ff62b0348924c072ec3ae96637e6c4ae6d13b962c8"
+    },
+    {
+      "file": "include/pci_ids/iris_pci_ids.h",
+      "sha256": "552ecf83b879bf24f2d88c7c42f7ba2ef2f8f015dd6b3b6609c6044e5334b40d"
+    },
+    {
+      "file": "include/pci_ids/r300_pci_ids.h",
+      "sha256": "4e2e92a8b495c6d66f6c6e3189e5ec56bc05769a85e6170a87638be5cc9281e0"
+    },
+    {
+      "file": "include/pci_ids/r600_pci_ids.h",
+      "sha256": "bdb01e52b27160e9edc088c1978d25af8d0457112d3d1f342b577be72e36c472"
+    },
+    {
+      "file": "include/pci_ids/radeonsi_pci_ids.h",
+      "sha256": "bbc4378f4ce917d9cd6559d8889cad990484448a7c0c0001a964562949e2e9be"
+    },
+    {
+      "file": "include/pci_ids/virtio_gpu_pci_ids.h",
+      "sha256": "af593227d90c491dcd9045afed82ba09d3bef9714db03b5d3979977969240c8b"
+    },
+    {
+      "file": "include/pci_ids/vmwgfx_pci_ids.h",
+      "sha256": "64fe3924184d37dc2c8be995d2dbd3251d1a2139519307b917b3c2c8e536e6bb"
+    },
+    {
+      "file": "include/vulkan/vulkan_beta.h",
+      "sha256": "0c8306cc75db2a51fe5c29654afde8587f44fc84c2d123eaadf538e86dd0541c"
+    },
+    {
+      "file": "include/vulkan/vulkan_directfb.h",
+      "sha256": "4c6be34ee27f2fce4870c4046304b0c53f1fe62b13a4c21da8d537ec4cf8b965"
+    },
+    {
+      "file": "include/vulkan/vulkan_fuchsia.h",
+      "sha256": "8a7a0c52e8c1ab41ede66bdabc32057255a7b385441d67dd4023121de5801194"
+    },
+    {
+      "file": "include/vulkan/vulkan_ggp.h",
+      "sha256": "97cb1776742a4d8aae9f258ce908da76d0466da8864a5036aaca834af5f62e8d"
+    },
+    {
+      "file": "include/vulkan/vulkan_ios.h",
+      "sha256": "8bb052cc162b4086c0f1cd29a5ed11ccf921b8ee83551194394b86efd249c572"
+    },
+    {
+      "file": "include/vulkan/vulkan_macos.h",
+      "sha256": "00f532e9b7229488ac9932c2b391d74e9e8566ed91d0dbbad10e15dc356c9293"
+    },
+    {
+      "file": "include/vulkan/vulkan_metal.h",
+      "sha256": "8f84536896b8d3c6c49883ce34242f8922840617d0b184b338c0f83da5bfaaaa"
+    },
+    {
+      "file": "include/vulkan/vulkan_ohos.h",
+      "sha256": "9da9b4f1a23adc0b705450ce4b5c934dff2fd1eb8cdf4ac3273465420fc9475a"
+    },
+    {
+      "file": "include/vulkan/vulkan_screen.h",
+      "sha256": "ffe2e63fbea5f0a9a7948a998eb7e1085e1f7cd5fd55b3d9a0146fe1aa8307bd"
+    },
+    {
+      "file": "include/vulkan/vulkan_vi.h",
+      "sha256": "8caacbb6eccae5946fb367145ba5222b85d4747a3f8b30632fdfca0503f0c339"
+    },
+    {
+      "file": "include/vulkan/vulkan_wayland.h",
+      "sha256": "d43ca1c45cd4b2e1119c168b780e2864205ad8119e5f42d9d99aa29d2654a3f2"
+    },
+    {
+      "file": "include/vulkan/vulkan_win32.h",
+      "sha256": "0b11442e7efa0d5b6732b9964edf6dbdf3f6cf1dd58afe7572cc9b7f6de24317"
+    },
+    {
+      "file": "include/vulkan/vulkan_xcb.h",
+      "sha256": "1e1525fc64826ab3ea9e8a6ee6a618ef14db3e27397fcf8fb070bb1ddaf00c0b"
+    },
+    {
+      "file": "include/vulkan/vulkan_xlib.h",
+      "sha256": "82346aaa80a5c984b6a26f55c7c363c65be43029da539ba0fbdfea9840051cca"
+    },
+    {
+      "file": "include/vulkan/vulkan_xlib_xrandr.h",
+      "sha256": "da5d5311bcffa49c614e9f397784e44668466890aeaf4e54c2e0064c20259089"
+    },
+    {
+      "file": "src/loader/loader.c",
+      "sha256": "6fbdba8ac69d6f50f98ba7bfe91523f6ce9afc6a703c43e3edd81928e3ac91c1"
+    },
+    {
+      "file": "src/loader/loader.h",
+      "sha256": "290f243d90e9d13e1e4238218e90fcac453c288895aea24893e7fe1c2f6b23cf"
+    },
+    {
+      "file": "src/loader/loader_dri_helper.c",
+      "sha256": "0c4c68d69145fd4d106fe7849162f0407055e5f84de4417f64ce054fa30aa48c"
+    },
+    {
+      "file": "src/loader/loader_dri_helper.h",
+      "sha256": "055d5ed580fc18c688fa17666b336d84ee7642d25c16f9caffe5bcb048418d6d"
+    },
+    {
+      "file": "src/loader/loader_dri_helper_screen.h",
+      "sha256": "fe5559e336f17d13a814111583cbaa3b0302275db699c0d2e3dea9c07cc17480"
+    },
+    {
+      "file": "src/loader/loader_wayland_helper.c",
+      "sha256": "dec592915f1826f43f5616d2b2f3cb20db7fa619ce451ab3b33772b5215c862f"
+    },
+    {
+      "file": "src/loader/loader_wayland_helper.h",
+      "sha256": "84d28496a93221984351a05be20b7d3205adb8a3c1051577b90f5ba73becdbc0"
+    },
+    {
+      "file": "src/loader/meson.build",
+      "sha256": "6ccca1fca9d6bdedb595f7f4b7d58dc269947ed205f675e612d8d524742eb271"
+    },
+    {
+      "file": "src/loader/pci_id_driver_map.h",
+      "sha256": "110cbc086bd0990d97ab61516249506eaf3f1325b0d5dd27e4743a893f1992d4"
+    },
+    {
+      "file": "src/x11/meson.build",
+      "sha256": "80e1a6c04f74923a171cdd4c6b4722c985d1978f6f07e1fa782cc02dfef1a382"
+    },
+    {
+      "file": "src/x11/x11_display.c",
+      "sha256": "7dfc4b0917a422eb35b2e009c31d53d72afd7c1ff121f13df309879713251e8a"
+    },
+    {
+      "file": "src/x11/x11_display.h",
+      "sha256": "cef99b1f81ef0d1cc1ffad37f0bf928dc5e920c8f5da996860200afe9019f5bb"
+    },
+    {
+      "file": "src/x11/x11_dri3.c",
+      "sha256": "59143e2a8fa5a6140d4d2e20c3ea48cc646ef589de68a2896eae8327d0825ec3"
+    },
+    {
+      "file": "src/x11/x11_dri3.h",
+      "sha256": "240e06e947c5968140de6e54b21256feb11c1138e2b80195091d1eff49e03e13"
+    }
+  ],
+  "performance_patch_sha256": "ba95f662efc21eba8a480aeb16b6ae011767f3c402f214aa804abac77c6f6f45"
+}

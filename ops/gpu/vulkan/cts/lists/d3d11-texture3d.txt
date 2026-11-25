@@ -1,0 +1,4 @@
+dEQP-VK.pipeline.monolithic.image_view.view_type.3d.format.r16g16b16a16_sfloat.component_swizzle.r_g_b_a
+dEQP-VK.pipeline.monolithic.image_view.view_type.3d.format.r16g16b16a16_sfloat.component_swizzle.r_g_b_a_compute
+dEQP-VK.pipeline.monolithic.image_view.view_type.3d.format.r8g8b8a8_unorm.component_swizzle.r_g_b_a
+dEQP-VK.pipeline.monolithic.image_view.view_type.3d.format.r8g8b8a8_unorm.component_swizzle.r_g_b_a_compute

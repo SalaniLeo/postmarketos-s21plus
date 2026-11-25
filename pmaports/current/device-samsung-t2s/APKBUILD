@@ -1,0 +1,175 @@
+# Reference: <https://postmarketos.org/devicepkg>
+# Based on device-samsung-p3s (github.com/andersabra/samsung-p3s-postmarket-port)
+maintainer=""
+pkgname=device-samsung-t2s
+pkgdesc="Samsung Galaxy S21+ 5G (Exynos)"
+pkgver=16
+pkgrel=1
+url="https://postmarketos.org"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	android-tools-mkbootimg
+	linux-samsung-p3s
+	postmarketos-base
+	postmarketos-base-downstream
+	reboot-mode
+	bluez
+	util-linux-misc
+	python3
+	py3-libevdev
+	grim
+	libnotify
+"
+makedepends="devicepkg-dev linux-headers glib-dev dtc python3"
+source="
+	deviceinfo
+	modules-initfs
+	exynos2100-t2s.dts
+	pack-dtbh.py
+	modprobe-blacklist.conf
+	t2s-init.sh
+	samsung-t2s.files
+	networkmanager.conf
+	t2s-fbmirror.c
+	t2s-display.initd
+	t2s-display.confd
+	modules-load.conf
+	t2s-bluetooth.initd
+	t2s-touch.initd
+	t2s-drm.initd
+	logind.conf
+	unudhcpd.confd
+	t2s-gpu.initd
+	t2s-mesa-g78.py
+	t2s-gmobile.json
+	t2s-gmobile.gresource.xml
+	t2s-batlimit.py
+	t2s-batlimit.initd
+	t2s-batlimit.confd
+	t2s-audio.sh
+	t2s-audio.initd
+	t2s-audio.confd
+	t2s-audio.rules
+	ucm-Unbound-Prince.conf
+	ucm-t2s-HiFi.conf
+	t2s-screenshot.sh
+	t2s-screenshot-keys.py
+	t2s-screenshot.initd
+	t2s-screenshot.confd
+	t2s-sysctl.conf
+	t2s-pulse-daemon.conf
+	t2s-pulse.pa
+"
+install="$pkgname.post-install $pkgname.post-upgrade"
+# re-add the Mali-G78 to Mesa when packages (Mesa) change /usr/lib
+triggers="$pkgname.trigger=/usr/lib"
+subpackages="$pkgname-nonfree-firmware:nonfree_firmware"
+
+build() {
+	devicepkg_build $startdir $pkgname
+	# S-Boot DTB: compile the device tree and wrap it in Samsung's DTBH container
+	dtc -q -I dts -O dtb -o "$srcdir"/exynos2100-t2s.raw.dtb "$srcdir"/exynos2100-t2s.dts
+	python3 "$srcdir"/pack-dtbh.py "$srcdir"/exynos2100-t2s.raw.dtb "$srcdir"/exynos2100-t2s.dtb
+	${CC:-gcc} $CFLAGS -O2 -Wall -o "$srcdir"/t2s-fbmirror "$srcdir"/t2s-fbmirror.c $LDFLAGS
+	# gmobile only reads display panel info (cutouts) from its built-in
+	# resources: register ours in gmobile via LD_PRELOAD (see t2s-gmobile.json)
+	glib-compile-resources --sourcedir="$srcdir" --target="$srcdir"/t2s-gmobile-res.c \
+		--generate-source "$srcdir"/t2s-gmobile.gresource.xml
+	${CC:-gcc} $CFLAGS -O2 -shared -fPIC -o "$srcdir"/t2s-gmobile-cutout.so \
+		"$srcdir"/t2s-gmobile-res.c $(pkg-config --cflags --libs gio-2.0) $LDFLAGS
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+	install -Dm644 "$srcdir"/exynos2100-t2s.dtb \
+		"$pkgdir"/boot/dtbs/exynos2100-t2s.dtb
+	install -Dm644 "$srcdir"/modprobe-blacklist.conf \
+		"$pkgdir"/etc/modprobe.d/samsung-t2s-blacklist.conf
+	install -Dm755 "$srcdir"/t2s-init.sh \
+		"$pkgdir"/usr/libexec/t2s-init.sh
+	install -Dm644 "$srcdir"/samsung-t2s.files \
+		"$pkgdir"/usr/share/mkinitfs/files/50-samsung-t2s.files
+	install -Dm644 "$srcdir"/networkmanager.conf \
+		"$pkgdir"/etc/NetworkManager/conf.d/50-samsung-t2s.conf
+	install -Dm755 "$srcdir"/t2s-fbmirror "$pkgdir"/usr/libexec/t2s-fbmirror
+	install -Dm755 "$srcdir"/t2s-display.initd "$pkgdir"/etc/init.d/t2s-display
+	install -Dm644 "$srcdir"/t2s-display.confd "$pkgdir"/etc/conf.d/t2s-display
+	install -Dm755 "$srcdir"/t2s-touch.initd "$pkgdir"/etc/init.d/t2s-touch
+	install -Dm755 "$srcdir"/t2s-bluetooth.initd "$pkgdir"/etc/init.d/t2s-bluetooth
+	install -Dm644 "$srcdir"/modules-load.conf "$pkgdir"/etc/modules-load.d/samsung-t2s.conf
+	install -Dm755 "$srcdir"/t2s-drm.initd "$pkgdir"/etc/init.d/t2s-drm
+	install -Dm644 "$srcdir"/logind.conf "$pkgdir"/etc/elogind/logind.conf.d/50-samsung-t2s.conf
+	install -Dm644 "$srcdir"/unudhcpd.confd "$pkgdir"/etc/conf.d/unudhcpd.usb0
+	install -Dm755 "$srcdir"/t2s-gpu.initd "$pkgdir"/etc/init.d/t2s-gpu
+	install -Dm755 "$srcdir"/t2s-mesa-g78.py "$pkgdir"/usr/libexec/t2s-mesa-g78
+	install -Dm755 "$srcdir"/t2s-gmobile-cutout.so "$pkgdir"/usr/lib/t2s/gmobile-cutout.so
+	install -Dm644 "$srcdir"/t2s-gmobile.json "$pkgdir"/usr/share/t2s/gmobile/samsung,exynos2100.json
+	install -Dm755 "$srcdir"/t2s-batlimit.py "$pkgdir"/usr/libexec/t2s-batlimit
+	install -Dm755 "$srcdir"/t2s-batlimit.initd "$pkgdir"/etc/init.d/t2s-batlimit
+	install -Dm644 "$srcdir"/t2s-batlimit.confd "$pkgdir"/etc/conf.d/t2s-batlimit
+	# sound: ABOX/VTS bring-up service, UCM profile, hide ABOX debug cards from PulseAudio
+	install -Dm755 "$srcdir"/t2s-audio.sh "$pkgdir"/usr/libexec/t2s-audio
+	install -Dm755 "$srcdir"/t2s-audio.initd "$pkgdir"/etc/init.d/t2s-audio
+	install -Dm644 "$srcdir"/t2s-audio.confd "$pkgdir"/etc/conf.d/t2s-audio
+	install -Dm644 "$srcdir"/t2s-audio.rules "$pkgdir"/usr/lib/udev/rules.d/80-t2s-audio.rules
+	install -Dm644 "$srcdir"/ucm-Unbound-Prince.conf \
+		"$pkgdir"/usr/share/alsa/ucm2/conf.d/Unbound-Prince/Unbound-Prince.conf
+	install -Dm644 "$srcdir"/ucm-t2s-HiFi.conf \
+		"$pkgdir"/usr/share/alsa/ucm2/Samsung/t2s/HiFi.conf
+	# Volume-Down + Power screenshot chord (root evdev daemon) + plain command
+	install -Dm755 "$srcdir"/t2s-screenshot.sh "$pkgdir"/usr/bin/t2s-screenshot
+	install -Dm755 "$srcdir"/t2s-screenshot-keys.py "$pkgdir"/usr/libexec/t2s-screenshot-keys
+	install -Dm755 "$srcdir"/t2s-screenshot.initd "$pkgdir"/etc/init.d/t2s-screenshot
+	install -Dm644 "$srcdir"/t2s-screenshot.confd "$pkgdir"/etc/conf.d/t2s-screenshot
+	install -Dm644 "$srcdir"/t2s-sysctl.conf "$pkgdir"/etc/sysctl.d/50-samsung-t2s.conf
+	install -Dm644 "$srcdir"/t2s-pulse-daemon.conf "$pkgdir"/etc/pulse/daemon.conf.d/50-t2s-audio.conf
+	install -Dm644 "$srcdir"/t2s-pulse.pa "$pkgdir"/etc/pulse/default.pa.d/50-t2s-audio.pa
+}
+
+nonfree_firmware() {
+	pkgdesc="Wi-Fi, Bluetooth and audio firmware for Samsung Galaxy S21+ (Exynos)"
+	depends="firmware-samsung-t2s"
+	mkdir "$subpkgdir"
+}
+
+sha512sums="
+b09828d60bdfc74dede9a5749919263fadc690a0db56e3f9bebe52cbde9fd82cb2f543a01714c7d95124f203bf4d5f32efa6f879d1600ee92f9868a7b813d992  deviceinfo
+ae928dd6ffec8a51e06df147d6e376b9eedaeb55607eefcd61e6a7c91daf86a1b380adda0dd17bc464fd2d37f052083524d69c9ad30627e6bfc03c56099f862f  modules-initfs
+4096d3f9ce20c9e67476a135427ed0c61d0e6c722018d7e730e892a53f7c7ca08965c6ff159a3309e67ab811dc082a895b056c53a41458a0ab6d8dde40468957  exynos2100-t2s.dts
+b6e27f930d884904176668660139a65d4c943f8ec897303e03f4eb54bb0c71b29c79cb74f56f8733f43344a27aa4ec08dea8289e297e11e1d1571092ab543f91  pack-dtbh.py
+f168d9b8bb35e03a16d8edef230a6dc57e58d9f386301b51701b4af07c90707bc5a39074c8e98813ec4d85fa9bd8223c3fa4853f19d200114cf4e806965464c3  modprobe-blacklist.conf
+012d66941212c783f4e215659eb9b53599c60b13255f0113e6941c8973d7a00ed94d568df142b98fb187e125ff021663e4e844fab4d705106daccb3fb223e6d5  t2s-init.sh
+4743a55d7020ebc402f63799194bca812ab8d20647268cbf37ed8881eddbda0cc677a8d4872bb3bacd7fe9152a2615272d1e7b18096535e34fb87440d6fa6633  samsung-t2s.files
+62ad2390cb9ac226f69ebcb583a8dffd689c3e3dd7135cea21475ae449c6aeabea1c8c0782c9c5cdfd7eaf388963fb932d649a6205599d480abd115682c8a051  networkmanager.conf
+fc00f7628348116584de330ef08cae8996b6c1a02f43f0b0a50ebdeb4104b55105bfaccc07c95653740fd01e2ed20f238b6bf2c7d0daadcea6897e5db4f9e960  t2s-fbmirror.c
+b4b0420e43f772722a98b79fa15e9961becd6ce741602af853d7ba324889beb4a2438867f2f0c3fd13bbebbe423920691933fc9364df65093331818fe1d857e6  t2s-display.initd
+0f4b2c37acac68d399b05264b161197d4d83dd6e15a85becb049117480c87afd1aac64c018b59c1ebb0683d13b9161e65b2a78a8b4080639616990c2940e9e20  t2s-display.confd
+f24275ae0b988d69d2c59a7f1ec2895316777367dbbfb2e51eb6ad14750be14c7730c5f629b24ab818e42f30a03665b0f3778c01e16ac70866a5b5c7c7f39914  modules-load.conf
+2a940a5e8942037ab063a54a15ebf5e516edc18fef598ead5a9db8b9f8f81baa33cdd874c5246f16b52b7f86b2d533021dd2932920c39bfbd637c58081b09cd9  t2s-bluetooth.initd
+36c675030620db1dedf7433665731e0ea98c4d79e3ac23d5ece5407b0b1f73cd6e84a7d63a02b69b9ef6aa936755d8c0b1a81ac19965e0dcc48e3abb0b31bdd3  t2s-touch.initd
+97dcb8ea468946b6e0d1550101a0fa75df4f48f5b4cf4cf52d48a1a364b0691158f327d7ee5cb3b2e5d54963cce2bc99e1806f9ef1623fecf1f09c9caaa5a26d  t2s-drm.initd
+73de7f2afab663db1b364750306a1151df2dbebae7f95af75a49fde7d5a9e9c98fb36cb64af8b7ac79e28483116d84187e02113c86636bdd2953e22f8611654b  logind.conf
+dcfe9a386656f003a953f8edfacf52745b8ea34498be4dac99c2c1ce01b2d14f685c6a142de9d8a70d384e34d1ca65ed1f6f82096a5e85f929785ea3422170a9  unudhcpd.confd
+3be29c2281ca89772d163aee65978ed8a80a3f36dc93d45f9473092ff0d94e7053d47d5902850cc8626a60f8ae2a70d69a51a194c370e8ef760951c56be0f955  t2s-gpu.initd
+0a88312269dcec25c2d520940991dc9c7dc64fbf73593fab6b0e0857dab106ee389f5c643d6c7901d63101cfa0fce59fca5a61fa0bb553cb80b88ce73c21904f  t2s-mesa-g78.py
+c3fc9172125e8a307a96c0266ff04f7c4c0b972d253cb9b081c9de549922cb6b002c7e182650a2f913519b46224831a01548c66a1b710dc7e2d5ceb06bd898f0  t2s-gmobile.json
+015b6a281af6634b6415dfa5d1494db842aed7bb039199cba1a3312934d54fc0fc84c066988e9f7b43c3bb3645c8c9524dd33e93e331f383c1ea76aec2ea8825  t2s-gmobile.gresource.xml
+be9f42da54695df81496b345cf424ac67d8afe086b09d12875d5c9c4436a5ac10e5dbbf3ee915201b2f725567ebff1b07f719a687e4b5dac56630f0d4ba73e76  t2s-batlimit.py
+0e25ecbd7dc8d4f45e9f3c38e892b20699bc4ebaa63e43edd4371cc90232b35948cf2eacb88b8d4f7f5ef1cb3956718036bab52818bfcc77293f59548f1c42a1  t2s-batlimit.initd
+aa9942bb8dc410650a837856d1ab258155e0e5fbe6874e3a14a3f64f30de9dc052617a5f1ef41821aca4eb8ec4511bb978c83994b93a7f4cafe09b5b7591bb36  t2s-batlimit.confd
+84a700f9dadc38bf3e70cfec366144fd5533e1dcba480a1fe0bb060f81de18cacb2e3e1eeb14c3b53b9bd6bfb606fe5c3fa7913dfb2098b8ceb3ac82ed93b7ab  t2s-audio.sh
+aa1f3887bb7afbcc2c0c63ab04542367b7ed6275201cb2c4da0857331d5836e32314c0d46c12330e314f8f3aeebcebd88f3e6bd38737641c6a96229e996c268d  t2s-audio.initd
+d108281dc28081dd759409a51a790ecb51e632fb4d37a3c730c7f180ba5bf3fb15e7c9f3dc7fb503ddb2ac89b2edef06f55750b73216ed4d048f917be5624d98  t2s-audio.confd
+5ccc4bbdf662a98c44bd5766f5f3919fa56f35aa74b6dad3460dffc806c9a0c143ec2b470d90d1e3e4db9cc83294b8ded19b568e02f6f46a21f137b529803fd1  t2s-audio.rules
+c97df91b74e369122503c00a1d8c760c78902860e2b9f9bbae16f1efa9e5b0619b70ecf9d2cbe9d949b69fcb6a3d6cb895f5ffa7740a92fb0aff1989d1927e55  ucm-Unbound-Prince.conf
+da89ad6a71b3f0ecfd8da2023d380c4066d48a0cadb58032795d2d59300dee05367428a417e1e89fdb02be347f57bb354f2c6e8f6e63949008e22dc9779ef724  ucm-t2s-HiFi.conf
+84337c433fe48a37cd511616ddb7147267db656a6098c0f36983b0239cb15583bdf277bdb6c8ed3379f744ba848712dc63d34b47034b92560fc5bc9cb804814c  t2s-screenshot.sh
+f8840313255d91f5d1023459107da21367fcdda97064817cf51fb82f3189f1d39b905eeaded60f3892a3f3043ccba260d2c518cda3cf4c95329943fa5a65e9bd  t2s-screenshot-keys.py
+dd0b75c5a321ff4b0638c41a68d84f090e1243b0ad35ddc6c8a91064547b5cd4b28508e7dcbb5f2fef9d038f92586d1afbdd1d4795ed9d26a493b07b17d825db  t2s-screenshot.initd
+82863077745ee9a845a1ad5189749dd587b6675cadc0074984effa608ef6b7b0847be164643358eba581ff2cf692ad928d5c42fb90dba498177a4148f9496752  t2s-screenshot.confd
+ec0e043311f5114f24f03a13d5524632d36de574f79182b661916a8b550b62c0a2c4fc4ca4e8c0149c457ebfedf1302e17cf2ffe74543b300e80cca213e38421  t2s-sysctl.conf
+efbab245687032b95ecfb1aef14650c8c9d93e9668c144b139d90e041e7e9ae2cef7ae6509f581ac772593cded55e32e7c7bcc10eecc3ba7a22945dae3ca34d0  t2s-pulse-daemon.conf
+7e9623ef27d0a38e978f2cb627e8886231a81dd08b867875464f8696996085b35e19d8f7f11b8b5bced47c252174a6707d972980725c9ea3b7e65f79f208f647  t2s-pulse.pa
+"

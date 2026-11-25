@@ -1,0 +1,436 @@
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -146,6 +146,7 @@
+    uint64_t kbase_seq;
+    /* DRM: the last use must finish before replay rewrites descriptors. */
+    uint32_t done_syncobj;
++   VkCommandBufferUsageFlags recording_flags;
+ 
+    struct panvk_pool desc_pool;
+    struct panvk_pool varying_pool;
+@@ -195,6 +196,9 @@
+          uint64_t zsd;
+          uint64_t vs_fau;
+          uint64_t fs_fau;
++         enum mesa_prim dcd_prim;
++         struct mali_dcd_flags_0_packed flags_0;
++         struct mali_dcd_flags_1_packed flags_1;
+       } v9;
+ #endif
+    } state;
+--- a/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
+@@ -832,7 +832,16 @@
+    }
+    st->zsd = c->zsd;
+ 
+-   build_dcd_flags(cmdbuf, fs, draw->prim, &st->flags_0, &st->flags_1);
++   /* Constants and per-draw sysvals do not affect fragment/depth flags. Keep
++    * the packed flags until fixed-function state, the shader, or topology
++    * changes. New rendering contexts and emulation clear c->valid. */
++   if (!c->valid || c->dcd_prim != draw->prim || blend_dirty || zsd_dirty ||
++       vk_dynamic_graphics_state_any_dirty(&cmdbuf->vk.dynamic_graphics_state)) {
++      build_dcd_flags(cmdbuf, fs, draw->prim, &c->flags_0, &c->flags_1);
++      c->dcd_prim = draw->prim;
++   }
++   st->flags_0 = c->flags_0;
++   st->flags_1 = c->flags_1;
+ 
+    /* The depth range comes from the viewport sysvals: set them first. */
+    panvk_per_arch(cmd_prepare_draw_sysvals)(cmdbuf, draw, fs);
+@@ -1014,13 +1023,17 @@
+       }
+    }
+ 
+-   struct panvk_mvj_payload *saved =
+-      util_dynarray_grow(&batch->mvj_payloads, struct panvk_mvj_payload, 1);
+-   if (!saved)
+-      return VK_ERROR_OUT_OF_HOST_MEMORY;
+-   STATIC_ASSERT(sizeof(saved->data) == pan_size(MALLOC_VERTEX_JOB) - pan_size(JOB_HEADER));
+-   saved->job = job_cpu;
+-   memcpy(saved->data, (uint8_t *)packed + pan_size(JOB_HEADER), sizeof(saved->data));
++   /* ONE_TIME_SUBMIT recordings cannot be replayed before being reset.
++    * Avoid retaining another 352 bytes per draw solely for replay restoration. */
++   if (!(cmdbuf->recording_flags & VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)) {
++      struct panvk_mvj_payload *saved =
++         util_dynarray_grow(&batch->mvj_payloads, struct panvk_mvj_payload, 1);
++      if (!saved)
++         return VK_ERROR_OUT_OF_HOST_MEMORY;
++      STATIC_ASSERT(sizeof(saved->data) == pan_size(MALLOC_VERTEX_JOB) - pan_size(JOB_HEADER));
++      saved->job = job_cpu;
++      memcpy(saved->data, (uint8_t *)packed + pan_size(JOB_HEADER), sizeof(saved->data));
++   }
+    memcpy(job_cpu, packed, sizeof(packed));
+    job.cpu = job_cpu;
+    util_dynarray_append(&batch->jobs, job.cpu);
+@@ -2378,8 +2391,13 @@
+       .prim = panvk_get_client_prim(cmdbuf),
+    };
+ 
+-   cmdbuf->state.gfx.sysvals.draw_id = 0;
+-   gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++   /* cmd_prepare_draw_sysvals already tracks changes to firstVertex and
++    * firstInstance against shader usage. draw_id only changes when leaving
++    * a multi-draw; ordinary direct draws must not re-upload invariant FAUs. */
++   if (cmdbuf->state.gfx.sysvals.draw_id != 0) {
++      cmdbuf->state.gfx.sysvals.draw_id = 0;
++      gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++   }
+    panvk_cmd_draw(cmdbuf, &draw, 0);
+ }
+ 
+@@ -2403,8 +2421,13 @@
+       .prim = panvk_get_client_prim(cmdbuf),
+    };
+ 
+-   cmdbuf->state.gfx.sysvals.draw_id = 0;
+-   gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++   /* cmd_prepare_draw_sysvals already tracks changes to firstVertex and
++    * firstInstance against shader usage. draw_id only changes when leaving
++    * a multi-draw; ordinary direct draws must not re-upload invariant FAUs. */
++   if (cmdbuf->state.gfx.sysvals.draw_id != 0) {
++      cmdbuf->state.gfx.sysvals.draw_id = 0;
++      gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++   }
+    panvk_cmd_draw(cmdbuf, &draw, 0);
+ }
+ 
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -677,6 +677,7 @@
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
+    vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
++   cmdbuf->recording_flags = pBeginInfo->flags;
+ #if PAN_ARCH >= 9
+    panvk_per_arch(cmd_inherit_desc_heaps)(cmdbuf, pBeginInfo);
+ #endif
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -486,16 +486,20 @@
+ }
+ 
+ static void
+-panvk_queue_transfer_sync(struct panvk_gpu_queue *queue, uint32_t syncobj)
++panvk_queue_transfer_sync(struct panvk_gpu_queue *queue,
++                          const uint32_t *syncobjs, uint32_t count)
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    ASSERTED int ret;
++
++   if (!count)
++      return;
+ 
+    /* kbase: the submission already blocked until the GPU was done, so every signal is due
+     * now. (The DRM path below would "succeed" on the Exynos kernel without doing anything, and
+     * fail on a MediaTek one.) */
+    if (pan_kmod_dev_is_kbase(dev->kmod.dev)) {
+-      dev->vk.sync->signal(dev->vk.sync, &syncobj, 1);
++      dev->vk.sync->signal(dev->vk.sync, syncobjs, count);
+       return;
+    }
+ 
+@@ -509,9 +513,13 @@
+    assert(!ret);
+    assert(handle.fd >= 0);
+ 
+-   handle.handle = syncobj;
+-   ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle);
+-   assert(!ret);
++   /* This legacy kernel lacks SYNCOBJ_TRANSFER. Reuse one exported fence
++    * for all targets instead of exporting and closing once per target. */
++   for (uint32_t i = 0; i < count; i++) {
++      handle.handle = syncobjs[i];
++      ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle);
++      assert(!ret);
++   }
+ 
+    close(handle.fd);
+ }
+@@ -546,7 +554,7 @@
+    util_dynarray_foreach(&batch->event_ops, struct panvk_cmd_event_op, op) {
+       switch (op->type) {
+       case PANVK_EVENT_OP_SET: {
+-         panvk_queue_transfer_sync(queue, op->event->syncobj);
++         panvk_queue_transfer_sync(queue, &op->event->syncobj, 1);
+          break;
+       }
+       case PANVK_EVENT_OP_RESET: {
+@@ -598,6 +606,9 @@
+       return vk_device_check_status(&dev->vk);
+    }
+ 
++   uint32_t transfers[submit->command_buffer_count + submit->signal_count + 1];
++   uint32_t transfer_count = 0;
++
+    for (uint32_t j = 0; j < submit->command_buffer_count; ++j) {
+       struct panvk_cmd_buffer *cmdbuf =
+          container_of(submit->command_buffers[j], struct panvk_cmd_buffer, vk);
+@@ -606,9 +617,15 @@
+          bool reissue = false;
+          list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node)
+             reissue |= batch->issued;
+-         if (reissue && pan_kmod_sync_wait(dev->kmod.dev, &cmdbuf->done_syncobj,
+-                                           1, INT64_MAX, 0, NULL))
+-            return panvk_error(dev, VK_ERROR_DEVICE_LOST);
++         if (reissue) {
++            /* A command buffer may occur again within this submit. Publish
++             * pending completion fences before waiting for its earlier use. */
++            panvk_queue_transfer_sync(queue, transfers, transfer_count);
++            transfer_count = 0;
++            if (pan_kmod_sync_wait(dev->kmod.dev, &cmdbuf->done_syncobj,
++                                  1, INT64_MAX, 0, NULL))
++               return panvk_error(dev, VK_ERROR_DEVICE_LOST);
++         }
+       }
+ 
+       list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
+@@ -670,8 +687,10 @@
+ 
+          panvk_signal_event_syncobjs(queue, batch);
+       }
++      /* A later fence is safe for replay protection. Batch these with the
++       * submit's signals unless a replay above needs them published first. */
+       if (cmdbuf->done_syncobj)
+-         panvk_queue_transfer_sync(queue, cmdbuf->done_syncobj);
++         transfers[transfer_count++] = cmdbuf->done_syncobj;
+    }
+ 
+    /* Transfer the out fence to signal semaphores */
+@@ -680,9 +699,10 @@
+       struct vk_drm_syncobj *syncobj =
+          vk_sync_as_drm_syncobj(submit->signals[i].sync);
+ 
+-      panvk_queue_transfer_sync(queue, syncobj->syncobj);
+-   }
+-
++      transfers[transfer_count++] = syncobj->syncobj;
++   }
++
++   panvk_queue_transfer_sync(queue, transfers, transfer_count);
+    return VK_SUCCESS;
+ }
+ 
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -55,8 +55,18 @@
+    uint64_t end;
+ };
+ 
++#define PANVK_MEMORY_REUSE_MAX_BOS 8
++
+ struct panvk_device {
+    struct vk_device vk;
++
++   /* Idle, purgeable native-Panfrost BOs for repeated VkDeviceMemory sizes. */
++   struct {
++      simple_mtx_t lock;
++      struct pan_kmod_bo *bos[PANVK_MEMORY_REUSE_MAX_BOS];
++      uint32_t count;
++      uint64_t size;
++   } memory_reuse;
+ 
+    struct {
+       simple_mtx_t lock;
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -13,10 +13,99 @@
+ #include "panvk_entrypoints.h"
+ 
+ #include "pan_props.h"
++#include "kmod/kbase_kmod.h"
+ 
+ #include "util/u_atomic.h"
+ #include "vk_debug_utils.h"
+ #include "vk_log.h"
++
++/* Avoid the zeroing, cache maintenance and MMU work of recreating the
++ * same transient resources. Only the native Panfrost backend keeps whole-BO
++ * VA mappings across unbind. Cap retained VA at 64 MiB, make idle pages
++ * purgeable, and release the cache before retrying a failed allocation. */
++#define MEMORY_REUSE_MAX_SIZE (64ull << 20)
++#define MEMORY_REUSE_MAX_BO_SIZE (32ull << 20)
++
++static bool
++memory_reuse_enabled(struct panvk_device *device)
++{
++   return !pan_kmod_dev_is_kbase(device->kmod.dev) &&
++          (device->kmod.vm->flags & PAN_KMOD_VM_FLAG_AUTO_VA);
++}
++
++static struct pan_kmod_bo *
++memory_reuse_remove(struct panvk_device *device, uint32_t idx)
++{
++   struct pan_kmod_bo *bo = device->memory_reuse.bos[idx];
++   device->memory_reuse.size -= bo->size;
++   device->memory_reuse.count--;
++   memmove(&device->memory_reuse.bos[idx], &device->memory_reuse.bos[idx + 1],
++           (device->memory_reuse.count - idx) * sizeof(bo));
++   return bo;
++}
++
++static void
++memory_reuse_clear(struct panvk_device *device)
++{
++   struct pan_kmod_bo *bos[PANVK_MEMORY_REUSE_MAX_BOS];
++   simple_mtx_lock(&device->memory_reuse.lock);
++   const uint32_t count = device->memory_reuse.count;
++   memcpy(bos, device->memory_reuse.bos, count * sizeof(bos[0]));
++   device->memory_reuse.count = 0;
++   device->memory_reuse.size = 0;
++   simple_mtx_unlock(&device->memory_reuse.lock);
++   for (uint32_t i = 0; i < count; i++)
++      pan_kmod_bo_put(bos[i]);
++}
++
++static struct pan_kmod_bo *
++memory_reuse_get(struct panvk_device *device, uint64_t size, uint32_t flags)
++{
++   if (!memory_reuse_enabled(device) || size > MEMORY_REUSE_MAX_BO_SIZE)
++      return NULL;
++   size = ALIGN_POT(size, panvk_get_gpu_page_size(device));
++   struct pan_kmod_bo *bo = NULL;
++   simple_mtx_lock(&device->memory_reuse.lock);
++   for (uint32_t i = device->memory_reuse.count; i-- > 0;) {
++      if (device->memory_reuse.bos[i]->size == size &&
++          device->memory_reuse.bos[i]->flags == flags) {
++         bo = memory_reuse_remove(device, i);
++         break;
++      }
++   }
++   simple_mtx_unlock(&device->memory_reuse.lock);
++   if (bo && !pan_kmod_bo_make_unevictable(bo)) {
++      pan_kmod_bo_put(bo);
++      bo = NULL;
++   }
++   return bo;
++}
++
++static void
++memory_reuse_put(struct panvk_device *device, struct pan_kmod_bo *bo)
++{
++   if (!memory_reuse_enabled(device) || !bo->exclusive_vm ||
++       bo->size > MEMORY_REUSE_MAX_BO_SIZE) {
++      pan_kmod_bo_put(bo);
++      return;
++   }
++   pan_kmod_bo_make_evictable(bo);
++   simple_mtx_lock(&device->memory_reuse.lock);
++   while (device->memory_reuse.count &&
++          (device->memory_reuse.count == PANVK_MEMORY_REUSE_MAX_BOS ||
++           device->memory_reuse.size + bo->size > MEMORY_REUSE_MAX_SIZE))
++      pan_kmod_bo_put(memory_reuse_remove(device, 0));
++   device->memory_reuse.bos[device->memory_reuse.count++] = bo;
++   device->memory_reuse.size += bo->size;
++   simple_mtx_unlock(&device->memory_reuse.lock);
++}
++
++void
++panvk_device_memory_reuse_finish(struct panvk_device *device)
++{
++   memory_reuse_clear(device);
++   simple_mtx_destroy(&device->memory_reuse.lock);
++}
+ 
+ static void
+ panvk_memory_emit_report(struct panvk_device *device,
+@@ -89,6 +178,7 @@
+    if (mem == NULL)
+       return panvk_error(device, VK_ERROR_OUT_OF_HOST_MEMORY);
+ 
++   mem->reuse_allowed = false;
+    const VkImportMemoryFdInfoKHR *fd_info =
+       vk_find_struct_const(pAllocateInfo->pNext, IMPORT_MEMORY_FD_INFO_KHR);
+ 
+@@ -116,9 +206,22 @@
+          bo_flags |= PAN_KMOD_BO_FLAG_WB_MMAP;
+ 
+       bo_flags = panvk_device_adjust_bo_flags(device, bo_flags);
+-      mem->bo = pan_kmod_bo_alloc(device->kmod.dev,
+-                                  can_be_exported ? NULL : device->kmod.vm,
+-                                  pAllocateInfo->allocationSize, bo_flags);
++      mem->reuse_allowed = !can_be_exported &&
++         !(mem->vk.alloc_flags &
++           (VK_MEMORY_ALLOCATE_ZERO_INITIALIZE_BIT_EXT |
++            VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT));
++      if (mem->reuse_allowed)
++         mem->bo = memory_reuse_get(device, pAllocateInfo->allocationSize, bo_flags);
++      if (!mem->bo)
++         mem->bo = pan_kmod_bo_alloc(device->kmod.dev,
++                                     can_be_exported ? NULL : device->kmod.vm,
++                                     pAllocateInfo->allocationSize, bo_flags);
++      if (!mem->bo && memory_reuse_enabled(device)) {
++         memory_reuse_clear(device);
++         mem->bo = pan_kmod_bo_alloc(device->kmod.dev,
++                                     can_be_exported ? NULL : device->kmod.vm,
++                                     pAllocateInfo->allocationSize, bo_flags);
++      }
+       if (!mem->bo) {
+          result = panvk_error(device, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+          goto err_destroy_mem;
+@@ -290,7 +393,10 @@
+ 
+    panvk_memory_emit_report(device, mem, /* alloc_info */ NULL, VK_SUCCESS);
+ 
+-   pan_kmod_bo_put(mem->bo);
++   if (mem->reuse_allowed)
++      memory_reuse_put(device, mem->bo);
++   else
++      pan_kmod_bo_put(mem->bo);
+    vk_device_memory_destroy(&device->vk, pAllocator, &mem->vk);
+ }
+ 
+--- a/src/panfrost/vulkan/panvk_device_memory.h
++++ b/src/panfrost/vulkan/panvk_device_memory.h
+@@ -15,6 +15,7 @@
+ struct panvk_device_memory {
+    struct vk_device_memory vk;
+    struct pan_kmod_bo *bo;
++   bool reuse_allowed;
+    struct {
+       uint64_t dev;
+       void *host;
+@@ -27,6 +28,9 @@
+    } debug;
+ };
+ 
++struct panvk_device;
++void panvk_device_memory_reuse_finish(struct panvk_device *device);
++
+ VK_DEFINE_NONDISP_HANDLE_CASTS(panvk_device_memory, vk.base, VkDeviceMemory,
+                                VK_OBJECT_TYPE_DEVICE_MEMORY)
+ 
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -25,6 +25,7 @@
+ #include "panvk_cmd_alloc.h"
+ #include "panvk_cmd_buffer.h"
+ #include "panvk_device.h"
++#include "panvk_device_memory.h"
+ #include "panvk_cmd_draw.h"
+ #include "panvk_entrypoints.h"
+ #include "panvk_image_view.h"
+@@ -718,6 +719,7 @@
+ #endif
+ 
+    simple_mtx_init(&device->as.lock, mtx_plain);
++   simple_mtx_init(&device->memory_reuse.lock, mtx_plain);
+    simple_mtx_init(&device->polygon_gs.lock, mtx_plain);
+    util_dynarray_init(&device->xfb_gs, NULL);
+ 
+@@ -898,6 +900,7 @@
+    panvk_priv_bo_unref(device->tiler_heap[1]);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
++   panvk_device_memory_reuse_finish(device);
+    pan_kmod_vm_destroy(device->kmod.vm);
+    cleanup_va_heaps(device);
+    simple_mtx_destroy(&device->as.lock);
+@@ -962,6 +965,7 @@
+    panvk_priv_bo_unref(device->sample_positions);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
++   panvk_device_memory_reuse_finish(device);
+    pan_kmod_vm_destroy(device->kmod.vm);
+    cleanup_va_heaps(device);
+    simple_mtx_destroy(&device->as.lock);

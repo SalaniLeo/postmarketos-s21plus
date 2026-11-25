@@ -1,0 +1,5 @@
+# S21+ haptics: feedbackd drives any input device carrying FEEDBACKD_TYPE=vibra.
+# t2s-vibrad (uinput force-feedback shim over /sys/class/timed_output/vibrator) creates "t2s-vibrator".
+ACTION=="remove", GOTO="t2s_vibra_end"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="t2s-vibrator", ENV{FEEDBACKD_TYPE}="vibra", ENV{LIBINPUT_IGNORE_DEVICE}="1", TAG+="uaccess", GROUP="feedbackd", MODE="0660"
+LABEL="t2s_vibra_end"

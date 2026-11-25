@@ -1,0 +1,30 @@
+diff --git a/src/gallium/drivers/panfrost/pan_blit.c b/src/gallium/drivers/panfrost/pan_blit.c
+index 3ec8933..a1d64b0 100644
+--- a/src/gallium/drivers/panfrost/pan_blit.c
++++ b/src/gallium/drivers/panfrost/pan_blit.c
+@@ -95,7 +95,10 @@ panfrost_blit(struct pipe_context *pipe, const struct pipe_blit_info *info)
+    enum pipe_format dst_view_format = util_format_linear(info->dst.format);
+    pan_legalize_format(ctx, dst, dst_view_format, true, false);
+ 
+-   panfrost_flush_all_batches(ctx, "Blit");
++   /* Only order against batches touching src/dst. Flushing every batch splits
++    * the current render pass on each blit (Chromium/ANGLE blits ~100x/s). */
++   panfrost_flush_writer(ctx, src, "Blit src");
++   panfrost_flush_batches_accessing_rsrc(ctx, dst, "Blit dst");
+    panfrost_blit_no_afbc_legalization(pipe, info);
+-   panfrost_flush_all_batches(ctx, "Blit");
++   panfrost_flush_batches_accessing_rsrc(ctx, dst, "Blit dst");
+ }
+diff --git a/src/panfrost/model/pan_model.c b/src/panfrost/model/pan_model.c
+index f9861ac..5b03e39 100644
+--- a/src/panfrost/model/pan_model.c
++++ b/src/panfrost/model/pan_model.c
+@@ -78,6 +78,8 @@ const struct pan_model pan_model_list[] = {
+                                               MODEL_RATES(2, 4,  32)),
+    VALHALL_MODEL(PAN_PROD_ID(9, 0, 3), 0, "G57",    "TNAx", MODEL_ANISO(ALL),  MODEL_TB_SIZES(16384,  8192),
+                                               MODEL_RATES(2, 4,  32)),
++   VALHALL_MODEL(PAN_PROD_ID(9, 2, 2), 0, "G78",    "TBEx", MODEL_ANISO(ALL),  MODEL_TB_SIZES(16384,  8192),
++                                              MODEL_RATES(2, 4,  32)),
+    VALHALL_MODEL(PAN_PROD_ID(10, 8, 7), 0, "G610",   "TVIx", MODEL_ANISO(ALL),  MODEL_TB_SIZES(32768, 16384),
+                                               MODEL_RATES(4, 8,  64)),
+    VALHALL_MODEL(PAN_PROD_ID(10, 12, 4), 0, "G310v1",   "TVAx", MODEL_ANISO(ALL),  MODEL_TB_SIZES(16384,  8192),

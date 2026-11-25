@@ -1,0 +1,41 @@
+#!/bin/sh
+# t2s-flatpak-icon-sync: GNOME Shell 48 on this device does not resolve the symlinked icons
+# that Flatpak exports, so copy them (dereferenced) into ~/.local/share/icons.
+# Usage: t2s-flatpak-icon-sync [--watch]   (--watch: resync when Flatpak exports change)
+DST="$HOME/.local/share/icons"
+MAN="$DST/.t2s-flatpak-icons"
+sync_icons() {
+	mkdir -p "$DST"
+	new="$MAN.new"; : > "$new"
+	for base in "$HOME/.local/share/flatpak/exports/share/icons" /var/lib/flatpak/exports/share/icons; do
+		[ -d "$base" ] || continue
+		( cd "$base" && find . -type l ) | while read -r rel; do
+			rel=${rel#./}; src="$base/$rel"; dst="$DST/$rel"
+			[ -e "$src" ] || continue
+			if ! cmp -s "$src" "$dst" 2>/dev/null; then
+				mkdir -p "${dst%/*}" && cp -L "$src" "$dst.tmp" && mv -f "$dst.tmp" "$dst"
+			fi
+			echo "$rel" >> "$new"
+		done
+	done
+	# drop copies of icons whose app was uninstalled
+	if [ -f "$MAN" ]; then
+		sort "$MAN" | comm -23 - "$(sort "$new" > "$new.s"; echo "$new.s")" | while read -r rel; do
+			rm -f "$DST/$rel"
+		done
+	fi
+	sort -u "$new" > "$MAN"; rm -f "$new" "$new.s"
+	touch "$DST/hicolor" 2>/dev/null
+}
+sync_icons
+if [ "$1" = "--watch" ]; then
+	W="$HOME/.local/share/flatpak/exports/share/applications"
+	mkdir -p "$W"
+	# busybox inotifyd: runs the handler on each change; debounce via a lock + short sleep
+	while :; do
+		inotifyd - "$W:wnymd" | while read -r _; do
+			sleep 3; sync_icons
+		done
+		sleep 5
+	done
+fi

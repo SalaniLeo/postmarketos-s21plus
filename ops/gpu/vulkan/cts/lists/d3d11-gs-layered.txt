@@ -1,0 +1,15 @@
+dEQP-VK.geometry.layered.2d_array.64_64_4.fragment_layer
+dEQP-VK.geometry.layered.2d_array.64_64_4.invocation_per_layer
+dEQP-VK.geometry.layered.2d_array.64_64_4.multiple_layers_per_invocation
+dEQP-VK.geometry.layered.2d_array.64_64_4.render_to_all
+dEQP-VK.geometry.layered.2d_array.64_64_4.render_to_one
+dEQP-VK.geometry.layered.3d.64_64_8.fragment_layer
+dEQP-VK.geometry.layered.3d.64_64_8.invocation_per_layer
+dEQP-VK.geometry.layered.3d.64_64_8.multiple_layers_per_invocation
+dEQP-VK.geometry.layered.3d.64_64_8.render_to_all
+dEQP-VK.geometry.layered.3d.64_64_8.render_to_one
+dEQP-VK.geometry.layered.cube.64_64_6.fragment_layer
+dEQP-VK.geometry.layered.cube.64_64_6.invocation_per_layer
+dEQP-VK.geometry.layered.cube.64_64_6.multiple_layers_per_invocation
+dEQP-VK.geometry.layered.cube.64_64_6.render_to_all
+dEQP-VK.geometry.layered.cube.64_64_6.render_to_one

@@ -1,0 +1,7 @@
+{
+  "uuid": "t2s-flashlight@local",
+  "name": "S21+ Flashlight",
+  "description": "Rear flashlight toggle using the standard LED/session API",
+  "shell-version": ["48"],
+  "version": 1
+}

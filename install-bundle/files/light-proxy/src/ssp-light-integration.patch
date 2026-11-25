@@ -1,0 +1,30 @@
+--- a/src/drivers.h
++++ b/src/drivers.h
+@@ -156,6 +156,7 @@
+ extern SensorDriver fake_light;
+ extern SensorDriver iio_poll_light;
+ extern SensorDriver hwmon_light;
++extern SensorDriver ssp_light;
+ extern SensorDriver iio_buffer_light;
+ extern SensorDriver iio_buffer_compass;
+ extern SensorDriver iio_poll_proximity;
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -74,6 +74,7 @@
+ 	&iio_buffer_light,
+ 	&iio_poll_light,
+ 	&hwmon_light,
++	&ssp_light,
+ 	&fake_compass,
+ 	&fake_light,
+ 	&iio_buffer_compass,
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -32,6 +32,7 @@
+   'drv-fake-light.c',
+   'drv-iio-poll-light.c',
+   'drv-hwmon-light.c',
++  'drv-ssp-light.c',
+   'drv-iio-buffer-light.c',
+   'drv-iio-buffer-compass.c',
+   'drv-iio-poll-proximity.c',

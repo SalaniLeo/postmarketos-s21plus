@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 00:27:53 +0100
+Subject: [PATCH] panvk/v9: read zeros for a null index buffer (nullDescriptor)
+
+v9 jobs have no index buffer size, so the v10 trick (non-NULL address,
+zero size) does not apply and a null index buffer made the GPU read from
+address 0 (DATA_INVALID_FAULT). Direct indexed draws read from a
+zero-filled array of indexCount entries; indexed indirect draws (count only
+known on the GPU) read from a 64Ki-entry zero array and the indirect helper
+clamps the index count to it. Fixes
+dEQP-VK.draw.renderpass.indexed_draw.*nulldescriptor_maintenance6 (16 pass).
+---
+ src/panfrost/libpan/draw_helper.cl         |  8 +++-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 47 ++++++++++++++++++++--
+ src/panfrost/vulkan/panvk_cmd_draw.h       |  4 ++
+ 3 files changed, 53 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/libpan/draw_helper.cl b/src/panfrost/libpan/draw_helper.cl
+index 627884e..2be071f 100644
+--- a/src/panfrost/libpan/draw_helper.cl
++++ b/src/panfrost/libpan/draw_helper.cl
+@@ -658,10 +658,14 @@ panlib_draw_indirect_v9(constant uint32_t *cmd, uint64_t index_buffer,
+                         global uint32_t *attribs,
+                         constant uint32_t *attrib_base_offsets,
+                         constant uint32_t *attrib_strides,
+-                        uint32_t index_size, uint32_t attrib_mask)
++                        uint32_t index_size, uint32_t attrib_mask,
++                        uint32_t max_index_count)
+ {
+    const bool indexed = index_size != 0;
+-   const uint32_t count = cmd[0];
++   /* max_index_count bounds reads from a substitute zero index array (null
++    * index buffer with nullDescriptor); 0 means unbounded. */
++   const uint32_t count = max_index_count ? min(cmd[0], max_index_count)
++                                          : cmd[0];
+    const uint32_t instances = cmd[1];
+    const uint32_t first_index = indexed ? cmd[2] : 0;
+    const int32_t vertex_offset = (int32_t)cmd[indexed ? 3 : 2];
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index c89ff20..5a96b31 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2955,6 +2955,10 @@ emit_indirect_helper_v9(struct panvk_cmd_buffer *cmdbuf,
+       .attrib_strides = strides,
+       .index_size = draw->info.index.index_size,
+       .attrib_mask = attrib_mask,
++      .max_index_count = draw->info.index.null_buffer
++                            ? draw->info.index.buffer_size /
++                                 draw->info.index.index_size
++                            : 0,
+    };
+ 
+    struct panvk_precomp_ctx precomp_ctx = panvk_per_arch(precomp_cs)(cmdbuf);
+@@ -3100,9 +3104,28 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+       .vertex_range = indexCount,
+    };
+ 
++   /* nullDescriptor: a null index buffer reads index 0 everywhere. v9 jobs
++    * have no index buffer size to bound the reads against (v10 relies on
++    * that), so read from a zero-filled array instead. */
++   if (cmdbuf->state.gfx.ib.size == 0) {
++      uint64_t size = (uint64_t)indexCount * draw.info.index.index_size;
++      struct pan_ptr zero = panvk_cmd_alloc_dev_mem(cmdbuf, desc, size, 64);
++      if (!zero.gpu)
++         return;
++
++      memset(zero.cpu, 0, size);
++      draw.info.index.buffer_dev_addr = zero.gpu;
++      draw.info.index.buffer_size = size;
++      draw.info.index.offset = 0;
++   }
++
+    panvk_cmd_draw_v9(cmdbuf, &draw);
+ }
+ 
++/* Size of the zero index array substituted for a null index buffer in
++ * indirect draws (indirect index counts above it are clamped). */
++#define NULL_IB_MAX_INDICES (64 * 1024)
++
+ /* multiDrawIndirect: drawCount is known when recording, so each command
+  * becomes its own patched draw with gl_DrawID passed as a sysval. */
+ VKAPI_ATTR void VKAPI_CALL
+@@ -3137,10 +3160,19 @@ panvk_per_arch(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+    VK_FROM_HANDLE(panvk_buffer, buffer, _buffer);
+ 
+-   /* No nullDescriptor on JM: a null index buffer is only valid for an
+-    * empty draw, same as the Bifrost path. */
+-   if (cmdbuf->state.gfx.ib.size == 0)
+-      return;
++   /* nullDescriptor: a null index buffer reads index 0 everywhere. The
++    * index count is only known on the GPU, so read from a bounded zero-filled
++    * array and let the helper clamp the count to it. */
++   uint64_t null_ib = 0;
++   if (cmdbuf->state.gfx.ib.size == 0) {
++      uint64_t size = NULL_IB_MAX_INDICES * cmdbuf->state.gfx.ib.index_size;
++      struct pan_ptr zero = panvk_cmd_alloc_dev_mem(cmdbuf, desc, size, 64);
++      if (!zero.gpu)
++         return;
++
++      memset(zero.cpu, 0, size);
++      null_ib = zero.gpu;
++   }
+ 
+    for (uint32_t i = 0; i < drawCount; i++) {
+       struct panvk_draw_data draw = {
+@@ -3155,6 +3187,13 @@ panvk_per_arch(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
+          },
+       };
+ 
++      if (null_ib) {
++         draw.info.index.buffer_dev_addr = null_ib;
++         draw.info.index.buffer_size =
++            NULL_IB_MAX_INDICES * draw.info.index.index_size;
++         draw.info.index.null_buffer = true;
++      }
++
+       panvk_cmd_draw_v9(cmdbuf, &draw);
+    }
+ }
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 58e6a5b..be88bbe 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -450,6 +450,10 @@ struct panvk_draw_info {
+       uint32_t index_size;
+       uint32_t offset;
+       bool restart_enable;
++#if PAN_ARCH == 9
++      /* Zero array substituted for a null index buffer (nullDescriptor). */
++      bool null_buffer;
++#endif
+    } index;
+ 
+    struct {

@@ -1,0 +1,3 @@
+# Set no to disable automatic sensor startup.
+# A failed startup also disables retries via /var/lib/t2s-sensorhub/disabled.
+T2S_SENSORHUB=yes

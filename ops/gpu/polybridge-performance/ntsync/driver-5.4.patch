@@ -1,0 +1,12 @@
+--- ops/gpu/polybridge-performance/ntsync/upstream/ntsync.c	2026-11-20 02:36:57.058797057 +0100
++++ ops/gpu/polybridge-performance/ntsync/ntsync.c	2026-11-20 02:36:57.059090352 +0100
+@@ -19,7 +19,8 @@
+ #include <linux/sched/signal.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+-#include <uapi/linux/ntsync.h>
++#include "ntsync.h"
++#include "compat-5.4.h"
+ 
+ #define NTSYNC_NAME	"ntsync"
+ 

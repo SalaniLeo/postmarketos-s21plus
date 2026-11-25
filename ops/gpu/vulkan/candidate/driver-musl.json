@@ -1,0 +1,19 @@
+{
+  "version": "r16",
+  "sha256": "f2e4e02855de77d96d476b1dd08ac6ae7e6805c8318b57cb0ec6953a067c0cdb",
+  "apk": "t2s-vulkan 27.0.0_git20261123-r3",
+  "installed": "/usr/lib/t2s-vulkan/libvulkan_panfrost.so",
+  "patches": {
+    "0001-linux-drm-port.patch": "714e795b0d1c52af48aa343af9c139d1b6c68fd30108988a11c04c4ed6603dc2",
+    "0002-r11-performance.patch": "ba95f662efc21eba8a480aeb16b6ae011767f3c402f214aa804abac77c6f6f45",
+    "0003-d3d12-memory-types-and-alloc-logging.patch": "bda9978d2a6b0008608c5568983c3acf6b91ad6b7dcb83d274c6a651eb34d66d",
+    "0004-d3d12-defaults.patch": "a1aec6d5be06b16afb39a455f1f61cc96b973f245a6094ecf78dc34921049eeb",
+    "0005-bi-ra-no-coalesce-pinned-collects.patch": "618795c05a5f21a405d3539e648b5903502d3434478b61f88e8dcb307dc93284",
+    "0006-r15-present-spin-pipelining-queries.patch": "bed2965c3f5554fe8787c19388c35956f0c71556989182623302f05072274ad6",
+    "0007-r16-compute-task-split.patch": "6d565357488847a7fcc7e0704ee09942dd34e3a7f1f1fcb79b036c0299a2d150"
+  },
+  "previous": {
+    "version": "r15",
+    "sha256": "05ac71d7710865212263de07dfeccfc6721945d675e3ce05c219cfdf66b63318"
+  }
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Host /usr/local/bin/steam: use the same native ARM64 client as GNOME.
+exec /home/user/steam-exp/steam-phone "$@"

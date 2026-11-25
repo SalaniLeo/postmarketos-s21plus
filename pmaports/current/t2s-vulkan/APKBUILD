@@ -1,0 +1,64 @@
+# PanVK (Mesa Vulkan) for the Mali-G78 MC14 (Valhall v9, Job Manager) of the Galaxy S21+ (Exynos).
+# Release: JimVulkan/mali-panvk 58f2c558 + candidate/0001-linux-drm-port.patch (r16: r11 + 0003-0007, D3D12
+# memory layout by default, no present spin, overlapped batches, per-core compute tasks), built with
+# scripts/build-debian.py --libc musl. The debug subpackage retains the previous Mesa 26 diagnostic baseline.
+# ops/gpu/vulkan/pkg/make-apk.sh
+# copies both builds here and runs pmbootstrap. Experimental, not conformant: see ops/gpu/vulkan/README.md.
+#   t2s-vulkan        release driver, opt-in ICD /usr/share/t2s-vulkan/icd.json, wrapper t2s-vulkan
+#   t2s-vulkan-icd    system ICD in /usr/share/vulkan/icd.d; its install/upgrade scripts set GSK_RENDERER=gl
+#                     in /etc/environment (pam_env) and a Flatpak override: GTK4 stays on GL
+#   t2s-vulkan-debug  debugoptimized build (assertions), T2S_VULKAN_DEBUG=1 t2s-vulkan COMMAND
+# Rollback: apk del t2s-vulkan-icd (opt-in only again) or apk del t2s-vulkan t2s-vulkan-icd t2s-vulkan-debug.
+maintainer="samsung-t2s port <t2s-port@example.invalid>"
+pkgname=t2s-vulkan
+pkgver=27.0.0_git20261123
+pkgrel=3
+pkgdesc="PanVK Vulkan driver for the Mali-G78 (Galaxy S21+), experimental"
+url="https://github.com/JimVulkan/mali-panvk"
+arch="aarch64"
+license="MIT"
+depends="vulkan-loader"
+# libs the prebuilt drivers link against, so abuild can trace so: deps
+makedepends="libdrm wayland-libs-client libxcb libx11 libxshmfence expat zstd-libs zlib spirv-tools libstdc++ libgcc"
+options="!check !strip pmb:cross-native"
+subpackages="$pkgname-icd:icd:noarch $pkgname-debug:debug_build"
+install="$pkgname-icd.post-install $pkgname-icd.post-upgrade $pkgname-icd.pre-deinstall"
+source="
+	libvulkan_panfrost.so
+	libvulkan_panfrost-debug.so
+	icd.json
+	icd-debug.json
+	t2s-vulkan
+	"
+builddir="$srcdir"
+
+build() {
+	return 0
+}
+
+package() {
+	install -Dm755 "$srcdir"/libvulkan_panfrost.so "$pkgdir"/usr/lib/t2s-vulkan/libvulkan_panfrost.so
+	install -Dm644 "$srcdir"/icd.json "$pkgdir"/usr/share/t2s-vulkan/icd.json
+	install -Dm755 "$srcdir"/t2s-vulkan "$pkgdir"/usr/bin/t2s-vulkan
+}
+
+icd() {
+	pkgdesc="Register t2s-vulkan as the system Vulkan driver (GTK4 kept on GL)"
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install -Dm644 "$srcdir"/icd.json "$subpkgdir"/usr/share/vulkan/icd.d/t2s_panvk_icd.aarch64.json
+}
+
+debug_build() {
+	pkgdesc="Legacy Mesa 26 diagnostic baseline with assertions (T2S_VULKAN_DEBUG=1 t2s-vulkan COMMAND)"
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install -Dm755 "$srcdir"/libvulkan_panfrost-debug.so "$subpkgdir"/usr/lib/t2s-vulkan/debug/libvulkan_panfrost.so
+	install -Dm644 "$srcdir"/icd-debug.json "$subpkgdir"/usr/share/t2s-vulkan/icd-debug.json
+}
+
+sha512sums="
+59421bb2145a815cd41279445134b1abccc869f8d0ef38dc93bea089ce18c7da557f38877603aa50e18b31f437accad22da2b2c380da4a4f0bfbc74cda73cbd6  libvulkan_panfrost.so
+f5c6b5eaf9c57d1efcb540222f0f635fbe67ceb859b84e95bc83232f426b2656c855ecfd91a22decd706f4c611c10df27ae46fd86402c0d8ec33e61a982fbee1  libvulkan_panfrost-debug.so
+f761b875ce74b42714cf6e15b7c6bdd786eeae2f8e9982e11609d984aa5beecea949d2e22d10fa61ede7928e5566da925c792215abbf0690f1b107b6ce3a67ab  icd.json
+a7697f2c4f3f9ef96b5dd992bee7712216f8dc9ad2355f195722d1924b1f28dc5768f092d08d706ccf44e27e77d39ec6f6b04866a587120c7574ad429e7e4da0  icd-debug.json
+a2132e37cd4c26e9f15f0aa1a6b4869f5bc46ecf4ce84109fbe884194efc49a097641efad0b5f1a36cfd03d721f3b4d285f01b3ef717dfbe6c44e50f2aec8a5b  t2s-vulkan
+"

@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# Galaxy S21+ (t2s) touchscreen: Samsung LSI controller on I2C 6-0048 ("slsi,slsi_ts").
+# udev cannot autoload slsi_ts (the module has no OF alias), and on probe it asks for a firmware
+# update file that does not exist. The kernel's user-helper fallback would then wait 60 s; nothing
+# in postmarketOS answers it, so shorten that timeout first (touch works without the update).
+
+name="t2s-touch"
+description="Load the S21+ touchscreen driver"
+
+depend() {
+	need dev
+	after modules
+}
+
+start() {
+	ebegin "Loading touchscreen driver"
+	echo 1 > /sys/class/firmware/timeout
+	modprobe slsi_ts
+	eend $?
+}

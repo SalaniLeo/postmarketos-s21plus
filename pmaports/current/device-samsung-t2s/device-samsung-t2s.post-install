@@ -1,0 +1,22 @@
+#!/bin/sh
+rc-update -q add t2s-display default
+rc-update -q add t2s-touch default
+rc-update -q add t2s-bluetooth default
+rc-update -q add bluetooth default
+rc-update -q add t2s-batlimit default
+# S21+ audio bring-up (ABOX/VTS/amps); set T2S_AUDIO=no in /etc/conf.d/t2s-audio to disable
+rc-update -q add t2s-audio default
+# Volume-Down + Power screenshot chord
+rc-update -q add t2s-screenshot default
+# graphical session: panel as a DRM device for GNOME Mobile (gdm/t2s-dm) when a UI is installed
+if [ -e /etc/init.d/gdm ] || [ -e /etc/init.d/t2s-dm ]; then
+	rc-update -q add t2s-drm default
+	# Mali-G78 on Panfrost (open GPU driver) instead of Samsung's kbase
+	rc-update -q add t2s-gpu default
+fi
+# Mesa has no Mali-G78 entry yet: add it (idempotent, also run by a trigger)
+/usr/libexec/t2s-mesa-g78 --quiet || true
+# usb-signaller (postmarketos-usb-moded) leaves this phone's RNDIS gadget unable to
+# receive, which kills USB networking
+rc-update -q del usb-signaller default 2>/dev/null
+exit 0

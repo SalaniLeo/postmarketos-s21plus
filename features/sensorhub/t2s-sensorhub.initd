@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+name="S21+ sensor hub and autorotation"
+description="Guarded Broadcom sensor hub, accelerometer bridge and tablet-mode signal"
+supervisor=supervise-daemon
+command=/usr/lib/t2s-sensorhub/t2s-sensorhub-run.py
+output_log=/var/log/t2s-sensorhub.log
+error_log=/var/log/t2s-sensorhub.log
+respawn_delay=5
+respawn_max=2
+respawn_period=60
+stop_timeout=15
+
+depend() {
+    need dbus
+    after t2s-dm t2s-gpu t2s-drm
+}
+
+start_pre() {
+    if [ "${T2S_SENSORHUB:-no}" != yes ]; then
+        eerror "Disabled: set T2S_SENSORHUB=yes in /etc/conf.d/t2s-sensorhub"
+        return 1
+    fi
+    checkpath --directory /var/lib/t2s-sensorhub
+}

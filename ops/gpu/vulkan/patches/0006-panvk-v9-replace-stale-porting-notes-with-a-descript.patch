@@ -1,0 +1,70 @@
+From 631bd28c3b724300af87301ad91ec76d00fc594d Mon Sep 17 00:00:00 2001
+From: samsung-t2s port <t2s-port@example.invalid>
+Date: Tue, 17 Nov 2026 14:57:39 +0100
+Subject: [PATCH 6/6] panvk/v9: replace stale porting notes with a description
+ of the v9 draw path
+
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 39 ++++++----------------
+ 1 file changed, 10 insertions(+), 29 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index ff47348..50f0708 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -24,14 +24,9 @@
+ #include "panvk_image.h"
+ #include "panvk_image_view.h"
+ 
+-/* PATCH: seluruh jalur draw grafis (vertex/tiler/fragment) di file ini masih
+- * ditulis untuk Bifrost (RENDERER_STATE/rsd, dst) dan BELUM diadaptasi untuk
+- * v9/Valhall -- itu pekerjaan porting terpisah yang jauh lebih besar dari
+- * compute. Untuk PAN_ARCH >= 9, kode asli di-skip dan diganti stub kosong
+- * (lihat #else di akhir file) supaya libvulkan_panfrost.so bisa selesai
+- * di-link dan compute (yang sudah diadaptasi di jm_panvk_vX_cmd_dispatch.c)
+- * bisa divalidasi malam ini. Draw call APA PUN lewat jalur ini akan
+- * no-op/gagal untuk v9 sampai porting grafisnya dikerjakan. */
++/* The Bifrost (v6/v7) draw path below uses RENDERER_STATE descriptors and
++ * vertex/tiler job pairs. Valhall v9 on the Job Manager uses MALLOC_VERTEX
++ * jobs instead; its draw path is the #else branch at the end of the file. */
+ #include "panvk_instance.h"
+ #include "panvk_meta.h"
+ #include "panvk_priv_bo.h"
+@@ -2522,27 +2517,13 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+    return VK_SUCCESS;
+ }
+ 
+-/* PATCH v9 -- BAGIAN 3: job encoder + pemanggil.
+- *
+- * Menyambung BAGIAN 1/1b/2 ke MALLOC_VERTEX_JOB. Sebelum ini semua fungsi di
+- * atas compile tapi nol pemanggil (dead code) dan CmdDraw* cuma stub kosong.
+- *
+- * v9 WAJIB pakai MALLOC_VERTEX_JOB, bukan COMPUTE_JOB+TILER_JOB (Bifrost) dan
+- * bukan INDEXED_VERTEX_JOB. Dasarnya jm_launch_draw() di
+- * src/gallium/drivers/panfrost/pan_jm.c:
+- *
+- *     #if PAN_ARCH == 9
+- *        assert(idvs && "Memory allocated IDVS required on Valhall");
+- *
+- * yaitu satu-satunya jalur Valhall+JM yang ada in-tree. Layout section diambil
+- * dari aggregate "Malloc Vertex Job" di genxml/v9.xml (size 384, 11 section).
+- *
+- * Yang BELUM ditangani di sini, sengaja, supaya unit ini tetap bisa
+- * di-review/di-rollback sendiri:
+- *  - indirect draw (CmdDrawIndirect* masih stub di bawah);
+- *  - multi-layer/multiview: hanya layer 0 yang di-encode;
+- *  - transform feedback dan tessellation.
+- */
++/* v9 draw encoding: one MALLOC_VERTEX job per draw and layer, like
++ * jm_launch_draw() in src/gallium/drivers/panfrost/pan_jm.c ("Memory allocated
++ * IDVS required on Valhall"). Section layout: aggregate "Malloc Vertex Job" in
++ * genxml/v9.xml (384 bytes). Indirect draws are patched on the GPU by
++ * panlib_draw_indirect_v9; layered rendering and multiview replay the draw per
++ * layer. Transform feedback, geometry and tessellation are not supported (not
++ * advertised on v9). */
+ 
+ /* Same mapping as panfrost_translate_index_size() in
+  * src/gallium/drivers/panfrost/pan_cmdstream.h. Duplicated rather than
+-- 
+2.56.1
+

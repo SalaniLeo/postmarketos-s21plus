@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 00:15:47 +0100
+Subject: [PATCH 7/9] panvk/v9: handle draws without a fragment shader
+
+Depth/stencil-only draws (fs_required() false, e.g. vk_meta depth clears via
+vkCmdClearAttachments) dereferenced the NULL fragment shader variant in
+panvk_emit_fs_draw_v9() and crashed (SIGSEGV in 34 tests of
+dEQP-VK.draw.renderpass.multiple_clears_within_render_pass, d16/d32).
+Leave the shader environment empty, clear the render target mask and set
+the forward-pixel-kill/overdraw flags like the no-shader branch of
+jm_emit_draw_descs() in the Gallium driver.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 30 +++++++++++++++-------
+ 1 file changed, 21 insertions(+), 9 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 50f0708..704bd13 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2391,6 +2391,9 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+                       struct mali_draw_packed *dcd)
+ {
+    struct panvk_shader_desc_state *fs_desc_state = &cmdbuf->state.gfx.fs.desc;
++   /* NULL when no fragment shader is required (fs_required()). */
++   const struct panvk_shader_variant *fs =
++      panvk_shader_only_variant(get_fs(cmdbuf));
+    const struct vk_rasterization_state *rs =
+       &cmdbuf->vk.dynamic_graphics_state.rs;
+    const struct vk_depth_stencil_state *ds =
+@@ -2486,9 +2489,11 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+        * kode existing, karena strukturnya beda total. Paling perlu
+        * dicurigai duluan kalau ada hasil aneh di rendering nanti. */
+       cfg.flags_1.sample_mask = cmdbuf->vk.dynamic_graphics_state.ms.sample_mask;
++      /* No fragment shader (depth/stencil-only draw): no colour writes. */
+       cfg.flags_1.render_target_mask =
+-         cmdbuf->state.gfx.render.bound_attachments &
+-         MESA_VK_RP_ATTACHMENT_ANY_COLOR_BITS;
++         fs ? cmdbuf->state.gfx.render.bound_attachments &
++                 MESA_VK_RP_ATTACHMENT_ANY_COLOR_BITS
++            : 0;
+ 
+       /* PATCH v9 Draw.vertex_array: genxml comment eksplisit bilang
+        * Pointer/stride "Written by hardware in MallocVertexShader job
+@@ -2505,13 +2510,20 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+       cfg.blend_count = bd_count;
+       cfg.blend = blend_ptr.gpu;
+ 
+-      cfg.shader.resources = fs_desc_state->res_table;
+-      cfg.shader.shader = panvk_priv_mem_dev_addr(
+-         panvk_shader_only_variant(get_fs(cmdbuf))->spd);
+-      cfg.shader.thread_storage = draw->tls;
+-      cfg.shader.fau = cmdbuf->state.gfx.fs.push_uniforms;
+-      cfg.shader.fau_count =
+-         panvk_shader_only_variant(get_fs(cmdbuf))->fau.total_count;
++      if (fs) {
++         cfg.shader.resources = fs_desc_state->res_table;
++         cfg.shader.shader = panvk_priv_mem_dev_addr(fs->spd);
++         cfg.shader.thread_storage = draw->tls;
++         cfg.shader.fau = cmdbuf->state.gfx.fs.push_uniforms;
++         cfg.shader.fau_count = fs->fau.total_count;
++      } else {
++         /* Same as the no-shader branch of jm_emit_draw_descs() in
++          * src/gallium/drivers/panfrost/pan_jm.c. */
++         cfg.flags_0.allow_forward_pixel_to_kill = true;
++         cfg.flags_0.allow_forward_pixel_to_be_killed = true;
++         cfg.flags_0.overdraw_alpha0 = true;
++         cfg.flags_0.overdraw_alpha1 = true;
++      }
+    }
+ 
+    return VK_SUCCESS;

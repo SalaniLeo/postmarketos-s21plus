@@ -1,0 +1,10 @@
+# samsung-t2s port (PK1 2026-11-15): start polkitd directly as polkitd.
+# polkitd started as root drops privileges with setreuid(), which makes it
+# non-dumpable; on kernel 5.4 /proc/self/fdinfo is then unreadable (EACCES)
+# and every pidfd -> pid lookup fails ("Process not found").
+# Revert: delete this file (the packaged one in /usr/share is untouched).
+[D-BUS Service]
+Name=org.freedesktop.PolicyKit1
+Exec=/usr/lib/polkit-1/polkitd --no-debug
+User=polkitd
+SystemdService=polkit.service

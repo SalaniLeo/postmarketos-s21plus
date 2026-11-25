@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Graphics trace measurements</title></head><body>
+<style>
+:root { color-scheme: light dark; }
+.gpu-trace-card { padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); color:var(--foreground); font:14px system-ui,sans-serif; }
+.gpu-trace-card img { display:block; width:100%; height:auto; border-radius:6px; }
+.gpu-trace-card p { line-height:1.45; margin-bottom:0; }
+</style>
+<div class="gpu-trace-card">
+<img src="graphic-driver-trace.png" alt="Live trace: GNOME Shell GPU job median 0.30 ms; GNOME Software GPU job median 0.71 ms; four CPU-copy strips median 1.82 ms; display-send worker median 5.01 ms; copy start through send end median 5.00 ms and 95th percentile 10.16 ms. Samples differ and rows cannot be added.">
+<p>Different samples and stages; rows are not additive. GPU rows include queue/dependency latency. Display-send time includes waiting. This does not measure physical presentation or predict an optimization speedup.</p>
+</div>
+
+</body></html>

@@ -1,0 +1,71 @@
+From 81acb662a42dc122be7145fbb3360af6ee81391d Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 22:11:24 +0100
+Subject: [PATCH] panvk/v9: list render pass attachments in JM submits
+ (implicit sync)
+
+On v9 the color and depth/stencil attachment BOs were not added to
+render->fb.bos (the code was under PAN_ARCH < 9, as v10+ CSF does not use
+the list). The JM submit uses that list as the job's BO list, and on the
+5.4 panfrost kernel (no DMA_BUF_IOCTL_IMPORT_SYNC_FILE, WSI images use
+implicit sync) the BO list is what attaches the job's fence to a buffer.
+Swapchain images therefore never carried the rendering fence: the Wayland
+compositor sampled them before the GPU had written them, and GTK4 on
+Vulkan (GNOME Software scrolling) showed frames from a few presents
+earlier. Render targets shared with other processes or read back by the
+CPU after implicit sync were affected the same way.
+
+Add the attachments on JM too (PAN_ARCH < 10) and size the batch copy of
+the list like the render state's.
+---
+ src/panfrost/vulkan/jm/panvk_cmd_buffer.h | 2 +-
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c   | 6 +++---
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index f9e0434..7c84b1e 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -43,7 +43,7 @@ struct panvk_batch {
+       uint32_t bo_count;
+ 
+       /* One slot per color, two more slots for the depth/stencil buffers. */
+-      struct pan_kmod_bo *bos[MAX_RTS + 2];
++      struct pan_kmod_bo *bos[(MAX_RTS * PANVK_MAX_PLANES) + 2];
+       uint32_t layer_count;
+    } fb;
+    struct {
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index c2b1347..a4f1051 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -142,7 +142,7 @@ render_state_set_color_attachment(struct panvk_cmd_buffer *cmdbuf,
+    render->color_attachments.fmts[index] = iview->vk.format;
+    render->color_attachments.samples[index] = img->vk.samples;
+ 
+-#if PAN_ARCH < 9
++#if PAN_ARCH < 10 /* JM: implicit sync needs the attachments in the BO list */
+    for (uint8_t p = 0; p < ARRAY_SIZE(iview->pview.planes); p++) {
+       struct pan_image_plane_ref pref =
+          pan_image_view_get_plane(&iview->pview, p);
+@@ -316,7 +316,7 @@ render_state_set_zs_attachments(struct panvk_cmd_buffer *cmdbuf,
+          MAX2(render->fb.nr_samples,
+               pan_image_view_get_nr_samples(&z_iview->pview));
+ 
+-#if PAN_ARCH < 9
++#if PAN_ARCH < 10 /* JM: implicit sync needs the attachments in the BO list */
+       /* Depth plane always comes first. */
+       render->fb.bos[render->fb.bo_count++] = z_img->planes[0].mem->bo;
+ #endif
+@@ -340,7 +340,7 @@ render_state_set_zs_attachments(struct panvk_cmd_buffer *cmdbuf,
+          MAX2(render->fb.nr_samples,
+               pan_image_view_get_nr_samples(&s_iview->pview));
+ 
+-#if PAN_ARCH < 9
++#if PAN_ARCH < 10 /* JM: implicit sync needs the attachments in the BO list */
+       /* The stencil plane is always last. */
+       render->fb.bos[render->fb.bo_count++] =
+          s_img->planes[s_img->plane_count - 1].mem->bo;
+-- 
+2.56.1
+

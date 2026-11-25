@@ -1,0 +1,48 @@
+#!/sbin/openrc-run
+name="S21+ flashlight adapter"
+description="Guarded, initially-off standard LED interface for the rear torch"
+STATE=/var/lib/t2s-torch
+MODULE=/usr/lib/t2s-torch/t2s_torch.ko
+LED=/sys/class/leds/s21plus:white:torch/brightness
+
+depend() {
+    need localmount
+    after t2s-dm
+}
+start() {
+    ebegin "Starting S21+ flashlight adapter"
+    checkpath --directory "$STATE" || return 1
+    if [ -e "$STATE/disabled" ]; then
+        eerror "Flashlight startup disabled by guard; inspect $STATE"
+        return 1
+    fi
+    if [ -e "$STATE/inprogress" ]; then
+        mv "$STATE/inprogress" "$STATE/failed-$(date +%s)"
+        printf '%s\n' 'Previous driver startup failed; manual review required.' > "$STATE/disabled"
+        sync
+        eerror "Incomplete previous startup: disabled flashlight"
+        return 1
+    fi
+    [ "$(modinfo -F vermagic "$MODULE" | cut -d ' ' -f 1)" = "$(uname -r)" ] || {
+        eerror "Flashlight module does not match current kernel"
+        return 1
+    }
+    cat /proc/sys/kernel/random/boot_id > "$STATE/inprogress"
+    sync
+    modprobe leds-s2mpb02 || return 1
+    [ -d /sys/module/t2s_torch ] || insmod "$MODULE" || return 1
+    [ -r "$LED" ] || return 1
+    # Leave the rear LED off at startup. Existing LED/session permissions apply.
+    printf 0 > "$LED" || return 1
+    [ "$(cat "$LED")" = 0 ] || return 1
+    date > "$STATE/ready"
+    rm -f "$STATE/inprogress"
+    sync
+    eend 0
+}
+stop() {
+    ebegin "Switching off flashlight"
+    [ ! -e "$LED" ] || printf 0 > "$LED"
+    # Keep the vendor driver loaded: its removal path is not part of this test.
+    eend $?
+}

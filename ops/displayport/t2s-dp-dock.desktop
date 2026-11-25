@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=USB-C desktop switching
+Comment=GPU display output and automatic GNOME desktop/mobile layout
+Exec=/usr/local/bin/t2s-dp-extended watch
+OnlyShowIn=GNOME;
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Phase=Applications

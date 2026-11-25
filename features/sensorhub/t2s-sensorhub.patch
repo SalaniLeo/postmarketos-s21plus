@@ -1,0 +1,53 @@
+# NOTE: This file is no longer up to date — it references dates older than 2026-11-15.
+
+diff --color -ruN src.orig/bbdpl/bcm_gps_spi.c src/bbdpl/bcm_gps_spi.c
+--- src.orig/bbdpl/bcm_gps_spi.c	2026-11-14 23:56:10.597778919 +0100
++++ src/bbdpl/bcm_gps_spi.c	2026-11-14 23:56:10.614579282 +0100
+@@ -1494,6 +1494,7 @@
+ }
+ 
+ module_init(bcm_spi_init);
+-module_exit(bcm_spi_exit);
++/* t2s: no module_exit: bcm_spi_remove leaves ttyBCM, bbd cdevs and SSP timers/workqueues registered, so rmmod would leave dangling code pointers. Without an exit function the kernel refuses rmmod. */
++/* module_exit(bcm_spi_exit); */
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("BCM SPI/SSI Driver");
+diff --color -ruN src.orig/Makefile src/Makefile
+--- src.orig/Makefile	2026-11-14 23:56:10.597267043 +0100
++++ src/Makefile	2026-11-14 23:56:10.610814987 +0100
+@@ -3,6 +3,7 @@
+ #
+ 
+ ccflags-y += -Wno-declaration-after-statement
++ccflags-y += -Dsec_feat_uses_ssp_unbound=t2s_feat_ssp_unbound -Dsec_feat_uses_ssp_r9s=t2s_feat_ssp_r9s
+ 
+ # Each configuration option enables a list of files.
+ 
+@@ -22,7 +23,7 @@
+ 						ssp_sensorhub.o ssp_misc.o	ssp_bbd.o factory/mcu_bcm4774.o \
+ 						bbdpl/bcm_gps_regs.o bbdpl/bcm_gps_mem.o \
+ 						bbdpl/bbd_rpc_lh.o bbdpl/bbd.o \
+-						bbdpl/bcm_gps_spi.o
++						bbdpl/bcm_gps_spi.o t2s_feat.o
+ 
+ broadcom-sensorhub-$(CONFIG_SENSORS_FLIP_COVER_DETECTOR)	+= factory/flip_cover_detector.o
+ obj-m += broadcom-sensorhub.o
+@@ -30,7 +31,7 @@
+ #obj-$(CONFIG_SENSORS_SSP)		+= ssp_dev.o ssp_i2c.o ssp_data.o ssp_sysfs.o\
+ 						ssp_firmware.o ssp_debug.o ssp_dump.o
+ 
+-#obj-y += bbdpl/bcm_gps_spi.o
++#obj-y += bbdpl/bcm_gps_spi.o t2s_feat.o
+ #obj-y += bbdpl/bcm_gps_regs.o bbdpl/bcm_gps_mem.o bbdpl/bbd_rpc_lh.o bbdpl/bbd.o
+ 
+ #obj-y		+= ssp_dev.o ssp_i2c.o ssp_data.o ssp_sysfs.o\
+diff --color -ruN src.orig/t2s_feat.c src/t2s_feat.c
+--- src.orig/t2s_feat.c	1970-01-01 01:00:00.000000000 +0100
++++ src/t2s_feat.c	2026-11-14 23:56:10.605958704 +0100
+@@ -0,0 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0
++/* t2s: sec_feat_uses_ssp_* exist in vmlinux but are not exported
++ * (CONFIG_TRIM_UNUSED_KSYMS). Galaxy S21+ (t2s) is an "unbound" device. */
++#include <linux/types.h>
++bool t2s_feat_ssp_unbound(void) { return true; }
++bool t2s_feat_ssp_r9s(void) { return false; }

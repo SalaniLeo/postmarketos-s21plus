@@ -1,0 +1,2 @@
+# Brightness bias for the Samsung light sensor: multiplies the reported lux (1.0 = unchanged)
+export T2S_LIGHT_SCALE=1.5

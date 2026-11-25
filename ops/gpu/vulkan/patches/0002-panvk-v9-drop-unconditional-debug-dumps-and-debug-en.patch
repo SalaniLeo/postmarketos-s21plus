@@ -1,0 +1,555 @@
+From ca5d4922ae1c8eb006a788c31610cece8695d838 Mon Sep 17 00:00:00 2001
+From: samsung-t2s port <t2s-port@example.invalid>
+Date: Tue, 17 Nov 2026 13:47:27 +0100
+Subject: [PATCH 2/6] panvk/v9: drop unconditional debug dumps and debug env
+ switches
+
+---
+ src/panfrost/lib/kmod/kbase_kmod.c            |  25 ++---
+ src/panfrost/lib/pan_desc.c                   |   2 -
+ src/panfrost/lib/pan_fb.c                     |   1 -
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c  |  41 -------
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c    | 100 +-----------------
+ src/panfrost/vulkan/panvk_image.c             |   3 -
+ src/panfrost/vulkan/panvk_vX_blend.c          |  15 +--
+ src/panfrost/vulkan/panvk_vX_cmd_desc_state.c |  47 --------
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c       |  13 ---
+ src/panfrost/vulkan/panvk_vX_device.c         |   5 +-
+ src/panfrost/vulkan/panvk_vX_shader.c         |  18 +---
+ 11 files changed, 23 insertions(+), 247 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index 8bcc390..9dfcb25 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -1177,25 +1177,27 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+     * KBASE_IOCTL_CS_TILER_HEAP_INIT fails with ENOMEM.  Parameters match
+     * panfork's.  Failure is non-fatal for enumeration but breaks tiler
+     * heaps, so warn. */
+-   /* PATCH: EXEC_INIT dipindah SEBELUM JIT_INIT -- di device ini EXEC_INIT
+-    * gagal EPERM kalau ada operasi memori (termasuk JIT_INIT) yang jalan
+-    * duluan. */
+-   struct kbase_ioctl_mem_exec_init exec_init = { .va_pages = 1024 };
+-   if (ioctl(fd, KBASE_IOCTL_MEM_EXEC_INIT, &exec_init)) {
+-      mesa_logw("kbase: KBASE_IOCTL_MEM_EXEC_INIT failed: %s "
+-                "(executable BO allocation will not work)", strerror(errno));
+-   }
+-
+    struct kbase_ioctl_mem_jit_init jit_init = {
+-      .va_pages = 1ull << 20,
++      .va_pages = 1ull << 25,
+       .max_allocations = 255,
+-      .phys_pages = 1ull << 20,
++      .phys_pages = 1ull << 25,
+    };
+    if (ioctl(fd, KBASE_IOCTL_MEM_JIT_INIT, &jit_init)) {
+       mesa_logw("kbase: KBASE_IOCTL_MEM_JIT_INIT failed: %s "
+                 "(tiler heap creation will not work)", strerror(errno));
+    }
+ 
++   /* Initialise the EXEC_VA zone so that GPU-executable allocations
++    * (shader BOs) are possible.  4G of executable VA (0x100000 pages)
++    * matches what panfork uses.  On CSF uAPI >= 1.9 the zone is set up
++    * automatically and this is a no-op.  Failure is not fatal for
++    * enumeration, but executable allocations will fail later, so warn. */
++   struct kbase_ioctl_mem_exec_init exec_init = { .va_pages = 0x100000 };
++   if (ioctl(fd, KBASE_IOCTL_MEM_EXEC_INIT, &exec_init)) {
++      mesa_logw("kbase: KBASE_IOCTL_MEM_EXEC_INIT failed: %s "
++                "(executable BO allocation will not work)", strerror(errno));
++   }
++
+    struct kbase_kmod_dev *kbase_dev =
+       pan_kmod_alloc(allocator, sizeof(*kbase_dev));
+    if (!kbase_dev) {
+@@ -1597,7 +1599,6 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
+          },
+       };
+ 
+-      mesa_loge("kbase: MEM_ALLOC req: va_pages=%llu commit_pages=%llu extension=%llu flags=0x%llx kmod_flags=0x%x", (unsigned long long)va_pages, (unsigned long long)commit_pages, (unsigned long long)extension, (unsigned long long)alloc_flags, kmod_flags);
+       if (ioctl(dev->fd, KBASE_IOCTL_MEM_ALLOC, &req)) {
+          mesa_loge("kbase: KBASE_IOCTL_MEM_ALLOC failed: %s", strerror(errno));
+          goto err_free_bo;
+diff --git a/src/panfrost/lib/pan_desc.c b/src/panfrost/lib/pan_desc.c
+index f94403c..2f04927 100644
+--- a/src/panfrost/lib/pan_desc.c
++++ b/src/panfrost/lib/pan_desc.c
+@@ -840,8 +840,6 @@ GENX(pan_emit_linear_color_attachment)(const struct pan_attachment_info *att,
+       cfg.writeback_buffer.base = base;
+       cfg.writeback_buffer.row_stride = row_stride;
+       cfg.writeback_buffer.surface_stride = surf_stride;
+-      fprintf(stderr, "[PANVK_DEBUG_RT] linear color attachment base=0x%lx row_stride=%lu surf_stride=%lu\n",
+-              (unsigned long)base, (unsigned long)row_stride, (unsigned long)surf_stride);
+    }
+ }
+ 
+diff --git a/src/panfrost/lib/pan_fb.c b/src/panfrost/lib/pan_fb.c
+index 92d6cfc..cb8e17b 100644
+--- a/src/panfrost/lib/pan_fb.c
++++ b/src/panfrost/lib/pan_fb.c
+@@ -632,7 +632,6 @@ emit_rts(const struct pan_fb_desc_info *info,
+ 
+    uint32_t tile_rt_offset_B = 0;
+    for (unsigned rt = 0; rt < fb->rt_count; rt++) {
+-      fprintf(stderr, "[PANVK_DEBUG_RTFMT] rt=%u fmt=%d rt_count=%u\n", rt, fb->rt_formats[rt], fb->rt_count);
+       emit_rgb_rt_desc(info, ct, rt, tile_rt_offset_B, rts);
+       rts++;
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index f93230b..19c0836 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -34,26 +34,6 @@
+ #include "vk_descriptor_update_template.h"
+ #include "vk_format.h"
+ 
+-static void
+-panvk_debug_dump_blob(const char *name, const void *ptr, size_t size,
+-                      uint64_t gpu)
+-{
+-   const uint8_t *b = ptr;
+-
+-   fprintf(stderr, "[PANVK_DEBUG_%s] gpu=0x%llx size=%zu\\n",
+-           name, (unsigned long long)gpu, size);
+-
+-   for (size_t row = 0; row < size; row += 16) {
+-      fprintf(stderr, "[PANVK_DEBUG_%s] +%03zu:", name, row);
+-      size_t end = row + 16 < size ? row + 16 : size;
+-
+-      for (size_t i = row; i < end; i++)
+-         fprintf(stderr, " %02x", b[i]);
+-
+-      fprintf(stderr, "\\n");
+-   }
+-}
+-
+ static VkResult
+ panvk_cmd_prepare_fragment_job(struct panvk_cmd_buffer *cmdbuf, uint64_t fbd)
+ {
+@@ -82,9 +62,6 @@ panvk_cmd_prepare_fragment_job(struct panvk_cmd_buffer *cmdbuf, uint64_t fbd)
+    pan_jc_add_job(&batch->frag_jc, MALI_JOB_TYPE_FRAGMENT, false, false, 0, 0,
+                   &job_ptr, false);
+ 
+-   panvk_debug_dump_blob("FRAGJOB", job_ptr.cpu,
+-                         pan_size(FRAGMENT_JOB), job_ptr.gpu);
+-
+    util_dynarray_append(&batch->jobs, job_ptr.cpu);
+    return VK_SUCCESS;
+ }
+@@ -215,13 +192,6 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+          };
+          tagged_fbd_ptr |= GENX(pan_emit_fb_desc)(&fbd_info, &fb_descs);
+ 
+-         panvk_debug_dump_blob("FBD", fbd.cpu,
+-                               batch->fb.desc_stride, fbd.gpu);
+-         fprintf(stderr,
+-                 "[PANVK_DEBUG_FBD] tagged_ptr=0x%llx stride=%u\n",
+-                 (unsigned long long)tagged_fbd_ptr,
+-                 batch->fb.desc_stride);
+-
+          result = panvk_cmd_prepare_fragment_job(cmdbuf, tagged_fbd_ptr);
+          if (result != VK_SUCCESS)
+             break;
+@@ -333,17 +303,6 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
+ #endif
+    }
+ 
+-   {
+-      fprintf(stderr, "[PANVK_DEBUG_TILERCTX] 192 byte Tiler Context desc:");
+-      uint8_t *tcb = (uint8_t *)&batch->tiler.ctx_templ;
+-      for (int i = 0; i < 192; i++) fprintf(stderr, " %02x", tcb[i]);
+-      fprintf(stderr, "\n");
+-      fprintf(stderr, "[PANVK_DEBUG_TILERHEAP] 32 byte Tiler Heap desc:");
+-      uint8_t *thb = (uint8_t *)&batch->tiler.heap_templ;
+-      for (int i = 0; i < 32; i++) fprintf(stderr, " %02x", thb[i]);
+-      fprintf(stderr, "\n");
+-   }
+-
+    memcpy(batch->tiler.heap_desc.cpu, &batch->tiler.heap_templ,
+           sizeof(batch->tiler.heap_templ));
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index b279e93..f48bd7f 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -2494,9 +2494,6 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+       cfg.flags_1.render_target_mask =
+          cmdbuf->state.gfx.render.bound_attachments &
+          MESA_VK_RP_ATTACHMENT_ANY_COLOR_BITS;
+-      fprintf(stderr, "[PANVK_DEBUG_FLAGS1] sample_mask=0x%x render_target_mask=0x%x bound_attachments=0x%x\n",
+-              cfg.flags_1.sample_mask, cfg.flags_1.render_target_mask,
+-              cmdbuf->state.gfx.render.bound_attachments);
+ 
+       /* PATCH v9 Draw.vertex_array: genxml comment eksplisit bilang
+        * Pointer/stride "Written by hardware in MallocVertexShader job
+@@ -2509,18 +2506,6 @@ panvk_emit_fs_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+       cfg.maximum_z = maxz;
+ 
+       cfg.depth_stencil = ds_ptr.gpu;
+-      {
+-         fprintf(stderr, "[PANVK_DEBUG_DS] 32 byte Depth/stencil desc:");
+-         uint8_t *dsb = (uint8_t *)ds_ptr.cpu;
+-         for (int i = 0; i < 32; i++) fprintf(stderr, " %02x", dsb[i]);
+-         fprintf(stderr, "\n");
+-         if (bd_count > 0) {
+-            fprintf(stderr, "[PANVK_DEBUG_BLENDRAW] %u byte Blend desc(s):", bd_count * 16);
+-            uint8_t *bb = (uint8_t *)blend_ptr.cpu;
+-            for (uint32_t i = 0; i < bd_count * 16; i++) fprintf(stderr, " %02x", bb[i]);
+-            fprintf(stderr, "\n");
+-         }
+-      }
+ 
+       cfg.blend_count = bd_count;
+       cfg.blend = blend_ptr.gpu;
+@@ -2624,10 +2609,8 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+     * the previous user's clear colour (0xffbf4020), and the job ended with
+     * DATA_INVALID_FAULT (0x58). Run alone, the same test got zeroed memory
+     * and passed. Which descriptor fields those bytes belong to was not
+-    * established. Zero the whole job first. PANVK_MVJ_NO_ZERO=1 is the
+-    * control. */
+-   if (!getenv("PANVK_MVJ_NO_ZERO"))
+-      memset(ptr.cpu, 0, pan_size(MALLOC_VERTEX_JOB));
++    * established. Zero the whole job first. */
++   memset(ptr.cpu, 0, pan_size(MALLOC_VERTEX_JOB));
+ 
+    util_dynarray_append(&batch->jobs, ptr.cpu);
+ 
+@@ -2739,10 +2722,8 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+           * image, while the 3-word single-varying shaders used earlier in
+           * Phase 4 were unaffected. Exactly which FAU word the varying shader
+           * needs was not established. The varying shader shares the position
+-          * shader's push-uniform block, so the count is the same.
+-          * PANVK_VARYING_NO_FAU_COUNT reproduces the old behaviour. */
+-         if (!getenv("PANVK_VARYING_NO_FAU_COUNT"))
+-            cfg.fau_count = vs->fau.total_count;
++          * shader's push-uniform block, so the count is the same. */
++         cfg.fau_count = vs->fau.total_count;
+       }
+    }
+ 
+@@ -2751,51 +2732,6 @@ panvk_draw_prepare_malloc_vertex_job(struct panvk_cmd_buffer *cmdbuf,
+    return VK_SUCCESS;
+ }
+ 
+-/* PATCH DEBUG v9 (sementara) -- dump mentah Malloc Vertex Job, biar dicocokin
+- * manual ke layout genxml. HAPUS setelah bug ketemu.
+- *
+- * WAJIB dipanggil SESUDAH pan_jc_add_job(): bytes +000..+031 itu Job Header,
+- * dan yang menulisnya adalah pan_jc_add_job(), bukan
+- * panvk_draw_prepare_malloc_vertex_job(). Dump sebelum itu selalu memberi
+- * header nol -- yang berarti Type=0 (Not started), bukan 11 (Malloc vertex) --
+- * dan itu artefak waktu pengambilan dump, bukan bug.
+- *
+- * Field yang paling penting dicek di sini (v9.xml "Job Header"):
+- *   Type            word 4, bit 1..7    -> harus 11 (Malloc vertex)
+- *   Index           word 4, bit 16..31  -> nomor job, bukan 0
+- *   Dependency 1/2  word 5
+- *   Next            word 6..7           -> 0 kalau job terakhir di chain
+- */
+-static void
+-panvk_debug_dump_malloc_vertex_job(const struct pan_ptr *job, const char *label)
+-{
+-   const uint8_t *bytes = (const uint8_t *)job->cpu;
+-   FILE *out = stderr;
+-   uint32_t word4, word5;
+-
+-   memcpy(&word4, bytes + 16, sizeof(word4));
+-   memcpy(&word5, bytes + 20, sizeof(word5));
+-
+-   uint32_t type = (word4 >> 1) & BITFIELD_MASK(7);
+-   uint32_t index = word4 >> 16;
+-
+-   fprintf(out,
+-           "[PANVK_DEBUG_MVJ] %s gpu=0x%" PRIx64
+-           " header: type=%u (%s) index=%u dep1=%u dep2=%u\n",
+-           label, job->gpu, type,
+-           type == MALI_JOB_TYPE_MALLOC_VERTEX ? "MALLOC_VERTEX == BENAR"
+-                                               : "BUKAN MALLOC_VERTEX",
+-           index, word5 & BITFIELD_MASK(16), word5 >> 16);
+-
+-   fprintf(out, "[PANVK_DEBUG_MVJ] dump 384 byte job descriptor:\n");
+-   for (int row = 0; row < 384; row += 16) {
+-      fprintf(out, "[PANVK_DEBUG_MVJ] +%03d:", row);
+-      for (int col = 0; col < 16; col++)
+-         fprintf(out, " %02x", bytes[row + col]);
+-      fprintf(out, "\n");
+-   }
+-}
+-
+ static VkResult
+ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+ {
+@@ -2884,10 +2820,6 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+             panvk_per_arch(blend_emit_descs)(cmdbuf, draw->blend_ptr.cpu);
+          if (result != VK_SUCCESS)
+             return result;
+-
+-         fprintf(stderr, "[PANVK_DEBUG_BLENDFIX] blend_ptr.gpu=0x%lx bd_count=%u state.blend_descs[0]=0x%lx\n",
+-                 (unsigned long)draw->blend_ptr.gpu, draw->bd_count,
+-                 (unsigned long)cmdbuf->state.gfx.fs.blend_descs[0]);
+       }
+    }
+ 
+@@ -2903,13 +2835,6 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+       return result;
+    cmdbuf->state.gfx.vs.push_uniforms = vs_push_uniforms.gpu;
+ 
+-   fprintf(stderr, "[PANVK_DEBUG_VSFAU] gpu=0x%llx count=%u bytes=%u:",
+-           (unsigned long long)vs_push_uniforms.gpu,
+-           vs->fau.total_count, vs->fau.total_count * 8);
+-   for (uint32_t i = 0; i < vs->fau.total_count * 8; i++)
+-      fprintf(stderr, " %02x", ((uint8_t *)vs_push_uniforms.cpu)[i]);
+-   fprintf(stderr, "\n");
+-
+    if (fs) {
+       struct pan_ptr fs_push_uniforms;
+       result = panvk_per_arch(cmd_prepare_gfx_push_uniforms)(
+@@ -2917,13 +2842,6 @@ prepare_draw_v9(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+       if (result != VK_SUCCESS)
+          return result;
+       cmdbuf->state.gfx.fs.push_uniforms = fs_push_uniforms.gpu;
+-
+-      fprintf(stderr, "[PANVK_DEBUG_FSFAU] gpu=0x%llx count=%u bytes=%u:",
+-              (unsigned long long)fs_push_uniforms.gpu,
+-              fs->fau.total_count, fs->fau.total_count * 8);
+-      for (uint32_t i = 0; i < fs->fau.total_count * 8; i++)
+-         fprintf(stderr, " %02x", ((uint8_t *)fs_push_uniforms.cpu)[i]);
+-      fprintf(stderr, "\n");
+    }
+ 
+    /* TODO(v9): multi-layer rendering. Only layer 0 is encoded for now, so a
+@@ -2972,16 +2890,6 @@ panvk_cmd_draw_v9(struct panvk_cmd_buffer *cmdbuf,
+    pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_MALLOC_VERTEX, false, false, 0,
+                   0, &draw->jobs.idvs, false);
+ 
+-   /* PATCH DEBUG v9 (sementara): sesudah pan_jc_add_job, jadi Job Header
+-    * sudah terisi. Lihat komentar di panvk_debug_dump_malloc_vertex_job(). */
+-   panvk_debug_dump_malloc_vertex_job(&draw->jobs.idvs, "sesudah pan_jc_add_job");
+-
+-   fprintf(stderr,
+-           "[PANVK_DEBUG_MVJ] jc state: first_job=0x%" PRIx64
+-           " job_index=%u tiler_dep=%u\n",
+-           batch->vtc_jc.first_job, batch->vtc_jc.job_index,
+-           batch->vtc_jc.tiler_dep);
+-
+    clear_dirty_after_draw(cmdbuf);
+ }
+ 
+diff --git a/src/panfrost/vulkan/panvk_image.c b/src/panfrost/vulkan/panvk_image.c
+index 7b582f7..892f301 100644
+--- a/src/panfrost/vulkan/panvk_image.c
++++ b/src/panfrost/vulkan/panvk_image.c
+@@ -658,8 +658,6 @@ panvk_image_plane_bind_mem(struct panvk_device *dev,
+    plane->plane.base = mem->addr.dev + offset;
+    plane->mem = mem;
+    plane->mem_offset = offset;
+-   fprintf(stderr, "[PANVK_DEBUG_BIND] image plane bind (non-sparse) base=0x%lx (mem->addr.dev=0x%lx offset=%lu)\n",
+-           (unsigned long)plane->plane.base, (unsigned long)mem->addr.dev, (unsigned long)offset);
+ }
+ 
+ static void
+@@ -668,7 +666,6 @@ panvk_image_plane_bind_addr(struct panvk_device *dev,
+                             uint64_t addr)
+ {
+    plane->plane.base = addr;
+-   fprintf(stderr, "[PANVK_DEBUG_BIND] image plane bind addr=0x%lx\n", (unsigned long)addr);
+ }
+ 
+ static void
+diff --git a/src/panfrost/vulkan/panvk_vX_blend.c b/src/panfrost/vulkan/panvk_vX_blend.c
+index a38a57c..0dc7296 100644
+--- a/src/panfrost/vulkan/panvk_vX_blend.c
++++ b/src/panfrost/vulkan/panvk_vX_blend.c
+@@ -320,23 +320,14 @@ panvk_per_arch(blend_emit_descs)(struct panvk_cmd_buffer *cmdbuf,
+       rt_loc[i] = loc;
+       loc_rt[loc] = i;
+ 
+-      fprintf(stderr, "[PANVK_DEBUG_BLEND] rt=%u color_write_enables=0x%x fmt=%u write_mask=0x%x\n",
+-              i, cb->color_write_enables, color_attachment_formats[i], cb->attachments[i].write_mask);
+-
+-      if (!(cb->color_write_enables & BITFIELD_BIT(i))) {
+-         fprintf(stderr, "[PANVK_DEBUG_BLEND] rt=%u SKIP: color_write_enables\n", i);
++      if (!(cb->color_write_enables & BITFIELD_BIT(i)))
+          continue;
+-      }
+ 
+-      if (color_attachment_formats[i] == VK_FORMAT_UNDEFINED) {
+-         fprintf(stderr, "[PANVK_DEBUG_BLEND] rt=%u SKIP: format undefined\n", i);
++      if (color_attachment_formats[i] == VK_FORMAT_UNDEFINED)
+          continue;
+-      }
+ 
+-      if (!cb->attachments[i].write_mask) {
+-         fprintf(stderr, "[PANVK_DEBUG_BLEND] rt=%u SKIP: write_mask zero\n", i);
++      if (!cb->attachments[i].write_mask)
+          continue;
+-      }
+ 
+       rt->format = vk_format_to_pipe_format(color_attachment_formats[i]);
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+index 8df520a..6beab5f 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+@@ -11,9 +11,6 @@
+ 
+ #include "genxml/gen_macros.h"
+ 
+-#include <stdio.h>
+-#include <stdlib.h>
+-
+ #include "panvk_buffer.h"
+ #include "panvk_cmd_alloc.h"
+ #include "panvk_cmd_buffer.h"
+@@ -271,25 +268,6 @@ panvk_per_arch(cmd_prepare_shader_res_table)(
+    if (!ptr.gpu)
+       return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
+-   /* PHASE4-RESTAB: observation only, gated on PANVK_DEBUG_RESTAB.
+-    * Emits nothing and changes no descriptor when the variable is unset, so
+-    * the validated baseline is bit-identical without it. */
+-   static int restab_dbg = -1;
+-   if (restab_dbg < 0)
+-      restab_dbg = getenv("PANVK_DEBUG_RESTAB") ? 1 : 0;
+-   if (restab_dbg)
+-      fprintf(stderr,
+-              "[PANVK_DEBUG_RESTAB] used_set_mask=0x%x first_unused_set=%u "
+-              "res_count=%u align=%u repeat=%u ptr.gpu=0x%llx "
+-              "res_table=0x%llx entry_bytes=%u table_bytes=%u\n",
+-              desc_info->used_set_mask, first_unused_set, res_count,
+-              (unsigned)MALI_RESOURCE_TABLE_SIZE_ALIGNMENT, repeat_count,
+-              (unsigned long long)ptr.gpu,
+-              (unsigned long long)(ptr.gpu | res_count),
+-              (unsigned)sizeof(struct mali_resource_packed),
+-              (unsigned)(res_count * repeat_count *
+-                         sizeof(struct mali_resource_packed)));
+-
+    struct mali_resource_packed *res_table = ptr.cpu;
+ 
+    for (uint32_t r = 0; r < repeat_count; r++) {
+@@ -303,13 +281,6 @@ panvk_per_arch(cmd_prepare_shader_res_table)(
+          cfg.size = shader_desc_state->driver_set.size;
+          cfg.contains_descriptors = cfg.size > 0;
+       }
+-      if (restab_dbg)
+-         fprintf(stderr,
+-                 "[PANVK_DEBUG_RESTAB]   r=%u entry[0] DRIVER_SET "
+-                 "addr=0x%llx size=%u contains_desc=%d\n",
+-                 r, (unsigned long long)drv_set_addr,
+-                 shader_desc_state->driver_set.size,
+-                 shader_desc_state->driver_set.size > 0);
+ 
+       for (uint32_t i = 0; i < first_unused_set; i++) {
+          const struct panvk_descriptor_set *set = desc_state->sets[i];
+@@ -325,20 +296,6 @@ panvk_per_arch(cmd_prepare_shader_res_table)(
+                cfg.size = 0;
+             }
+          }
+-         if (restab_dbg) {
+-            if (desc_info->used_set_mask & BITFIELD_BIT(i))
+-               fprintf(stderr,
+-                       "[PANVK_DEBUG_RESTAB]   r=%u entry[%u] SET%u "
+-                       "addr=0x%llx size=%u desc_count=%u\n",
+-                       r, i + 1, i, (unsigned long long)set->descs.dev,
+-                       set->desc_count * PANVK_DESCRIPTOR_SIZE,
+-                       set->desc_count);
+-            else
+-               fprintf(stderr,
+-                       "[PANVK_DEBUG_RESTAB]   r=%u entry[%u] SET%u "
+-                       "UNUSED (zeroed)\n",
+-                       r, i + 1, i);
+-         }
+       }
+       for (uint32_t i = first_unused_set + 1; i < res_count; i++) {
+          pan_pack(&res_table[i], RESOURCE, cfg) {
+@@ -346,10 +303,6 @@ panvk_per_arch(cmd_prepare_shader_res_table)(
+             cfg.contains_descriptors = false;
+             cfg.size = 0;
+          }
+-         if (restab_dbg)
+-            fprintf(stderr,
+-                    "[PANVK_DEBUG_RESTAB]   r=%u entry[%u] PAD (zeroed)\n",
+-                    r, i);
+       }
+ 
+       res_table += res_count;
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index d5fc220..11cd6eb 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -913,19 +913,6 @@ panvk_per_arch(cmd_prepare_draw_sysvals)(struct panvk_cmd_buffer *cmdbuf,
+       set_gfx_sysval(cmdbuf, dirty_sysvals, viewport.offset.y,
+                      (0.5f * viewport->height) + viewport->y);
+ 
+-      /* PATCH DEBUG v9 (sementara, buat diagnosis triangle invisible) --
+-       * cetak nilai VkViewport mentah dan hasil scale/offset yang
+-       * BENERAN kesimpen di cmdbuf->state.gfx.sysvals, bukan tebak dari
+-       * dump hex. HAPUS setelah bug ketemu. */
+-      fprintf(stderr,
+-              "[PANVK_DEBUG_VP] VkViewport: w=%f h=%f x=%f y=%f\n"
+-              "[PANVK_DEBUG_VP] computed scale: x=%f y=%f\n"
+-              "[PANVK_DEBUG_VP] computed offset: x=%f y=%f\n",
+-              viewport->width, viewport->height, viewport->x, viewport->y,
+-              cmdbuf->state.gfx.sysvals.viewport.scale.x,
+-              cmdbuf->state.gfx.sysvals.viewport.scale.y,
+-              cmdbuf->state.gfx.sysvals.viewport.offset.x,
+-              cmdbuf->state.gfx.sysvals.viewport.offset.y);
+       set_gfx_sysval(cmdbuf, dirty_sysvals, viewport.offset.z,
+                      vp->depth_clip_negative_one_to_one ?
+                         0.5f * (z_min + z_max) : z_min);
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index 62e7b8c..f4f5c7f 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -595,12 +595,9 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+ #endif
+ 
+ #if PAN_ARCH <= 9
+-   /* PATCH DEBUG v9 (SEMENTARA -- revert setelah investigasi tiler_heap
+-    * selesai): buang NO_MMAP biar CPU bisa baca isi tiler_heap langsung
+-    * buat diff sebelum/sesudah submit. */
+    result = panvk_priv_bo_create(
+       device, 128 * 1024 * 1024,
+-      PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT, /* t2s: panfrost refuses mmap of heap BOs */
++      PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT,
+       VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->tiler_heap);
+    if (result != VK_SUCCESS)
+       goto err_free_priv_bos;
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 74acbeb..a5d9d6c 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -523,10 +523,8 @@ panvk_preprocess_nir(struct vk_physical_device *vk_pdev,
+     * layer slot (VARYING_SLOT_LAYER) breaks this path was not established.
+     * The v9 path only encodes layer 0 anyway, so use the same software
+     * lowering as Bifrost: drop the layer write and discard
+-    * primitives whose layer is not the one being drawn.
+-    * PANVK_V9_HW_LAYER=1 skips this as a negative control. */
+-   if (PAN_ARCH < 9 || !getenv("PANVK_V9_HW_LAYER"))
+-      NIR_PASS(_, nir, lower_layer_writes);
++    * primitives whose layer is not the one being drawn. */
++   NIR_PASS(_, nir, lower_layer_writes);
+ #endif
+ 
+    NIR_PASS(_, nir, nir_lower_global_vars_to_local);
+@@ -1249,18 +1247,6 @@ panvk_shader_upload(struct panvk_device *dev,
+    if (!panvk_priv_mem_check_alloc(shader->code_mem))
+       return panvk_error(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+ 
+-   {
+-      const char *stage_name =
+-         shader->info.stage == MESA_SHADER_VERTEX ? "VERTEX" :
+-         shader->info.stage == MESA_SHADER_FRAGMENT ? "FRAGMENT" : "OTHER";
+-      fprintf(stderr, "[PANVK_DEBUG_SHADERBIN] stage=%s bin_size=%u bytes:",
+-              stage_name, shader->bin_size);
+-      const uint8_t *b = shader->bin_ptr;
+-      for (uint32_t i = 0; i < shader->bin_size; i++)
+-         fprintf(stderr, "%s%02x", (i % 16 == 0) ? "\n  " : " ", b[i]);
+-      fprintf(stderr, "\n");
+-   }
+-
+ #if PAN_ARCH < 9
+    if (shader->info.stage == MESA_SHADER_FRAGMENT)
+       return VK_SUCCESS;
+-- 
+2.56.1
+

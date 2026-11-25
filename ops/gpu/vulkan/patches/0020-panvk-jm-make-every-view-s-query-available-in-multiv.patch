@@ -1,0 +1,53 @@
+From defa54ff52a0c7ca7657df29cdce3aead0a206f7 Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 17:24:47 +0100
+Subject: [PATCH 20/20] panvk/jm: make every view's query available in
+ multiview passes
+
+A query in a multiview render pass uses one query index per view. JM only
+wrote the first one, so vkGetQueryPoolResults with WAIT on the others
+timed out after the query timeout and marked the device lost
+(dEQP-VK.multiview.*queries*.max_multi_view_view_count, and every later
+submit failed). All views accumulate into the first query; write 0 to
+the others and make them available.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_query.c | 23 ++++++++++++++++++---
+ 1 file changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+index e2d79e3..ea9ac13 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -203,9 +203,26 @@ panvk_per_arch(CmdEndQueryIndexedEXT)(VkCommandBuffer commandBuffer,
+       UNREACHABLE("Unsupported query type");
+    }
+ 
+-   uint64_t available_addr = panvk_query_available_dev_addr(pool, query);
+-   panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_32,
+-                        available_addr, 1);
++   /* In a multiview pass the query uses one index per view. All views
++    * accumulate into the first one; the others read 0 but must become
++    * available too. */
++   const uint32_t n_views =
++      MAX2(1, util_bitcount(cmd->state.gfx.render.view_mask));
++
++   for (uint32_t q = query; q < query + n_views; q++) {
++      if (q != query) {
++         uint64_t report_addr = panvk_query_report_dev_addr(pool, q);
++
++         for (unsigned i = 0; i < pool->reports_per_query; i++) {
++            panvk_emit_write_job(
++               cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_64,
++               report_addr + i * sizeof(struct panvk_query_report), 0);
++         }
++      }
++
++      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_32,
++                           panvk_query_available_dev_addr(pool, q), 1);
++   }
+ 
+    close_batch(cmd, had_batch);
+ }
+-- 
+2.56.1
+

@@ -1,0 +1,12 @@
+{
+    "name": "Samsung Galaxy S21+ 5G (Exynos)",
+    "x-res": 1080,
+    "y-res": 2400,
+    "border-radius": 0,
+    "cutouts": [
+        {
+            "name": "punch-hole",
+            "path": "M 504,0 L 504,84 L 576,84 L 576,0 Z"
+        }
+    ]
+}

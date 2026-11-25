@@ -1,0 +1,4 @@
+# Arguments for /usr/libexec/t2s-fbmirror (see the comment at the top of t2s-fbmirror.c).
+#  -c  reset the console after the panel is up (needed for text to show)
+#  -t S  switch the panel off after S seconds without a key press (0 = never); the power button toggles it
+T2S_FBMIRROR_ARGS="-c -t 120"

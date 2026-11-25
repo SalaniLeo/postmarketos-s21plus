@@ -1,0 +1,172 @@
+From: t2s port <noreply@localhost>
+Subject: gtk4: selectable GtkLabel must not claim touch sequences (scroll instead of select)
+
+On a touchscreen a selectable (or link-containing) GtkLabel claims the touch
+sequence at press time (gtk_label_click_gesture_pressed), so the parent
+GtkScrolledWindow never receives the drag and the text cannot be scrolled with a
+finger; the drag gesture then starts a text selection. For GDK_SOURCE_TOUCHSCREEN:
+ - click gesture: do not claim at press (still claim when a link is hit, so taps
+   activate links), skip word/line selection on multi-tap;
+ - drag gesture: deny the sequence at drag-begin (no selection by dragging);
+ - new touch-only long-press gesture: selects the word under the finger and shows
+   the context menu (Copy / Select All).
+--- a/gtk/gtklabel.c
++++ b/gtk/gtklabel.c
+@@ -38,6 +38,7 @@
+ #include "gtkfilelauncher.h"
+ #include "gtkgesturedrag.h"
+ #include "gtkgestureclick.h"
++#include "gtkgesturelongpress.h"
+ #include "gtkgesturesingle.h"
+ #include "gtkjoinedmenuprivate.h"
+ #include "gtkmarshalers.h"
+@@ -398,6 +399,7 @@
+ 
+   GtkGesture *drag_gesture;
+   GtkGesture *click_gesture;
++  GtkGesture *long_press_gesture;
+   GtkEventController *motion_controller;
+   GtkEventController *focus_controller;
+ 
+@@ -4509,6 +4511,41 @@
+   gtk_label_select_region_index (self, min, max);
+ }
+ 
++/* Touchscreen sequences must not be claimed by a selectable label at press
++ * time: that starves the parent GtkScrolledWindow of its drag and the content
++ * can no longer be scrolled with a finger. Touch selection goes through a
++ * long press instead (see gtk_label_long_press_gesture_pressed()). */
++static gboolean
++gtk_label_gesture_is_touch (GtkGesture *gesture)
++{
++  GdkEventSequence *sequence;
++  GdkEvent *event;
++  GdkDevice *device;
++
++  sequence = gtk_gesture_single_get_current_sequence (GTK_GESTURE_SINGLE (gesture));
++  event = gtk_gesture_get_last_event (gesture, sequence);
++
++  if (event != NULL)
++    {
++      switch ((int) gdk_event_get_event_type (event))
++        {
++        case GDK_TOUCH_BEGIN:
++        case GDK_TOUCH_UPDATE:
++        case GDK_TOUCH_END:
++        case GDK_TOUCH_CANCEL:
++          return TRUE;
++
++        default:
++          break;
++        }
++    }
++
++  device = gtk_gesture_get_device (gesture);
++
++  return device != NULL &&
++         gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
++}
++
+ static void
+ gtk_label_click_gesture_pressed (GtkGestureClick *gesture,
+                                  int              n_press,
+@@ -4520,6 +4557,7 @@
+   GtkWidget *widget = GTK_WIDGET (self);
+   GdkEventSequence *sequence;
+   GdkEvent *event;
++  gboolean touch;
+   guint button;
+ 
+   button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
+@@ -4527,7 +4565,11 @@
+   event = gtk_gesture_get_last_event (GTK_GESTURE (gesture), sequence);
+   gtk_label_update_active_link (widget, widget_x, widget_y);
+ 
+-  gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++  /* On touch only claim at press when a link is hit (so taps activate it);
++   * everything else is left unclaimed so a drag can scroll the parent. */
++  touch = gtk_label_gesture_is_touch (GTK_GESTURE (gesture));
++  if (!touch || info->active_link)
++    gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+ 
+   if (info->active_link)
+     {
+@@ -4554,6 +4596,9 @@
+       return;
+     }
+ 
++  if (touch)
++    return;
++
+   info->in_drag = FALSE;
+   info->select_words = FALSE;
+ 
+@@ -4664,7 +4709,8 @@
+   GdkEvent *event;
+   int min, max, index;
+ 
+-  if (!info || !info->selectable)
++  if (!info || !info->selectable ||
++      gtk_label_gesture_is_touch (GTK_GESTURE (gesture)))
+     {
+       gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_DENIED);
+       return;
+@@ -5035,6 +5081,37 @@
+ }
+ 
+ static void
++gtk_label_long_press_gesture_pressed (GtkGestureLongPress *gesture,
++                                      double               x,
++                                      double               y,
++                                      GtkLabel            *self)
++{
++  GtkLabelSelectionInfo *info = self->select_info;
++  GtkWidget *widget = GTK_WIDGET (self);
++  int index;
++
++  if (!info || !info->selectable)
++    {
++      gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_DENIED);
++      return;
++    }
++
++  gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++
++  if (!gtk_widget_has_focus (widget))
++    {
++      self->in_click = TRUE;
++      gtk_widget_grab_focus (widget);
++      self->in_click = FALSE;
++    }
++
++  get_layout_index (self, x, y, &index);
++  gtk_label_select_region_index (self, index, index);
++  gtk_label_select_word (self);
++  gtk_label_do_popup (self, x, y);
++}
++
++static void
+ focus_change (GtkEventControllerFocus *controller,
+               GtkLabel                *self)
+ {
+@@ -5067,6 +5144,12 @@
+       gtk_gesture_single_set_exclusive (GTK_GESTURE_SINGLE (self->select_info->click_gesture), TRUE);
+       gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->select_info->click_gesture));
+ 
++      self->select_info->long_press_gesture = gtk_gesture_long_press_new ();
++      gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (self->select_info->long_press_gesture), TRUE);
++      g_signal_connect (self->select_info->long_press_gesture, "pressed",
++                        G_CALLBACK (gtk_label_long_press_gesture_pressed), self);
++      gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->select_info->long_press_gesture));
++
+       self->select_info->motion_controller = gtk_event_controller_motion_new ();
+       g_signal_connect (self->select_info->motion_controller, "motion",
+                         G_CALLBACK (gtk_label_motion), self);
+@@ -5098,6 +5181,7 @@
+     {
+       gtk_widget_remove_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->select_info->drag_gesture));
+       gtk_widget_remove_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->select_info->click_gesture));
++      gtk_widget_remove_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->select_info->long_press_gesture));
+       gtk_widget_remove_controller (GTK_WIDGET (self), self->select_info->motion_controller);
+       gtk_widget_remove_controller (GTK_WIDGET (self), self->select_info->focus_controller);
+       GTK_LABEL_CONTENT (self->select_info->provider)->label = NULL;

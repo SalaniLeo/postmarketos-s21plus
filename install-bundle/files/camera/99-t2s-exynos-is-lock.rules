@@ -1,0 +1,3 @@
+# Raw FIMC-IS camera nodes are for the t2s-camd/iscap stack only: root-only, no seat access (uaccess).
+# Opening them from anywhere else (v4l_id, PipeWire's V4L2 monitor) powers sensors up out of sequence.
+SUBSYSTEM=="video4linux", ATTR{name}=="exynos-is*", GROUP="root", MODE="0600", TAG-="uaccess"

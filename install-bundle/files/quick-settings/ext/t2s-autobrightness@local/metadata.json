@@ -1,0 +1,8 @@
+{
+  "uuid": "t2s-autobrightness@local",
+  "name": "Auto Brightness Toggle",
+  "description": "Quick Settings toggle for GNOME's automatic brightness (ambient light sensor)",
+  "shell-version": ["48"],
+  "settings-schema": "org.gnome.settings-daemon.plugins.power",
+  "version": 1
+}

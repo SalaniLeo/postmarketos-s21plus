@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+# Galaxy S21+ audio: create the ABOX/VTS devices and boot the ABOX DSP
+description="Bring up the S21+ (t2s) sound card"
+
+depend() {
+	need localmount
+	after t2s-drm t2s-display
+}
+
+start() {
+	if [ "${T2S_AUDIO:-yes}" != "yes" ]; then
+		ewarn "t2s-audio disabled in /etc/conf.d/t2s-audio"
+		return 0
+	fi
+	ebegin "Starting t2s audio bring-up"
+	/usr/libexec/t2s-audio > /dev/null 2>&1 &
+	eend 0
+}

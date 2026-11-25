@@ -1,0 +1,118 @@
+r13 on top of r12 (0003): D3D12 memory layout by default on the legacy DRM backend.
+UMA (no DEVICE_LOCAL-only type) and fake HOST_CACHED on the coherent type are on by default;
+PANVK_DEBUG=no_uma,no_host_cached restore upstream. dma-buf imports may use the fake-cached type.
+
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -604,8 +604,11 @@
+       if (!can_do_host_coherent && (phys_dev->memory.types[i].propertyFlags &
+                                     VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
+          continue;
+-      if (!can_do_host_cached && (phys_dev->memory.types[i].propertyFlags &
+-                                  VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
++      /* A fake-cached type maps write-combined like any imported BO. */
++      if (!can_do_host_cached &&
++          !(phys_dev->memory.fake_cached_types & BITFIELD_BIT(i)) &&
++          (phys_dev->memory.types[i].propertyFlags &
++           VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
+          continue;
+ 
+       pMemoryFdProperties->memoryTypeBits |= BITFIELD_BIT(i);
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -58,6 +58,8 @@
+    {"no_crc", PANVK_DEBUG_NO_CRC},
+    {"uma", PANVK_DEBUG_UMA},
+    {"host_cached", PANVK_DEBUG_HOST_CACHED},
++   {"no_uma", PANVK_DEBUG_NO_UMA},
++   {"no_host_cached", PANVK_DEBUG_NO_HOST_CACHED},
+    {NULL, 0},
+ };
+ 
+--- a/src/panfrost/vulkan/panvk_instance.h
++++ b/src/panfrost/vulkan/panvk_instance.h
+@@ -37,6 +37,8 @@
+    PANVK_DEBUG_NO_CRC = 1 << 19,
+    PANVK_DEBUG_UMA = 1 << 20,
+    PANVK_DEBUG_HOST_CACHED = 1 << 21,
++   PANVK_DEBUG_NO_UMA = 1 << 22,
++   PANVK_DEBUG_NO_HOST_CACHED = 1 << 23,
+ };
+ 
+ extern uint64_t panvk_debug;
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -276,13 +276,22 @@
+    int host_coherent_not_cached_idx = -1;
+    int host_cached_not_coherent_idx = -1;
+ 
++   /* Legacy DRM backend (Mali-G78 on the samsung-t2s 5.4 kernel): no VRAM and
++    * no WB mmap. Expose a pure UMA layout and a HOST_CACHED type by default so
++    * D3D12 (vkd3d-proton) works without environment overrides.
++    * PANVK_DEBUG=no_uma / no_host_cached restore upstream behaviour. */
++   const bool legacy_drm = !pan_kmod_dev_is_kbase(device->kmod.dev) &&
++                           pan_arch(device->kmod.dev->props.gpu_id) <= 9;
++   const bool uma = PANVK_DEBUG(UMA) || (legacy_drm && !PANVK_DEBUG(NO_UMA));
++   const bool fake_cached = PANVK_DEBUG(HOST_CACHED) ||
++                            (legacy_drm && !PANVK_DEBUG(NO_HOST_CACHED));
++
+    uint64_t heap_size =
+       os_get_gpu_heap_size(instance->drirc.misc.heap_memory_percent,
+                            &instance->drirc.misc.heap_memory_percent);
+    /* AUTO_VA on the legacy DRM backend maps every BO into a bounded
+     * address space. Leave room for the tiler heap and driver-private BOs. */
+-   if (!pan_kmod_dev_is_kbase(device->kmod.dev) &&
+-       pan_arch(device->kmod.dev->props.gpu_id) <= 9) {
++   if (legacy_drm) {
+       struct pan_kmod_va_range va = pan_kmod_dev_query_user_va_range(device->kmod.dev);
+       const uint64_t private_reserve = 768ull << 20;
+       heap_size = MIN2(heap_size, va.size > private_reserve ? va.size - private_reserve : va.size);
+@@ -299,11 +308,12 @@
+    /* We don't have VRAM, but we expose a device-local only type so we can
+     * prevent imported dma-bufs that come from other drivers/subsystems from
+     * being CPU-mapped.
+-    * PANVK_DEBUG=uma drops it: D3D12 (vkd3d-proton) reports UMA only when
++    * The UMA layout (default on legacy DRM, PANVK_DEBUG=uma) drops it:
++    * D3D12 (vkd3d-proton) reports UMA only when
+     * every type is host-visible, and D3D12MA-based games otherwise put
+     * upload heaps in a NON_LOCAL DXGI segment whose budget is zero.
+     */
+-   if (!PANVK_DEBUG(UMA)) {
++   if (!uma) {
+       device->memory.types[device->memory.type_count++] = (VkMemoryType) {
+          .propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+          .heapIndex = 0,
+@@ -344,15 +354,18 @@
+       };
+    }
+ 
+-   /* PANVK_DEBUG=host_cached: without WB mmap (legacy kernels) no type is
+-    * HOST_CACHED, and D3D12 READBACK heaps (vkd3d-proton) require one.
++   /* fake_cached (default on legacy DRM, PANVK_DEBUG=host_cached): without
++    * WB mmap (legacy kernels) no type is HOST_CACHED, and D3D12 READBACK heaps (vkd3d-proton) require one.
+     * Report the coherent type as cached too: correct, but CPU reads stay
+     * write-combined (slow).
+     */
+-   if (PANVK_DEBUG(HOST_CACHED) && host_cached_not_coherent_idx == -1 &&
+-       !device->kmod.dev->props.is_io_coherent)
++   device->memory.fake_cached_types = 0;
++   if (fake_cached && host_cached_not_coherent_idx == -1 &&
++       !device->kmod.dev->props.is_io_coherent) {
+       device->memory.types[host_coherent_not_cached_idx].propertyFlags |=
+          VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++      device->memory.fake_cached_types |= BITFIELD_BIT(host_coherent_not_cached_idx);
++   }
+ 
+    /* Ideally, we'd place HOST_CACHED first for perf reasons, but there's
+     * so many broken CTS tests (missing or invalid flush/invalidate
+--- a/src/panfrost/vulkan/panvk_physical_device.h
++++ b/src/panfrost/vulkan/panvk_physical_device.h
+@@ -67,6 +67,8 @@
+ 
+       VkMemoryType types[4];
+       uint32_t type_count;
++      /* Types reported HOST_CACHED although their mappings are write-combined. */
++      uint32_t fake_cached_types;
+ 
+       uint64_t max_supported_va;
+       alignas(8) uint64_t heap_used;

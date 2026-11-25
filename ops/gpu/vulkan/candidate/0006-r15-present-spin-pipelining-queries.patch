@@ -1,0 +1,440 @@
+--- a/src/vulkan/runtime/vk_drm_syncobj.c
++++ b/src/vulkan/runtime/vk_drm_syncobj.c
+@@ -24,6 +24,7 @@
+ #include "vk_drm_syncobj.h"
+ 
+ #include <sched.h>
++#include <unistd.h>
+ #include <xf86drm.h>
+ 
+ #include "drm-uapi/drm.h"
+@@ -227,8 +228,25 @@
+       if (err != -EINVAL && err != -EOPNOTSUPP && errno != EINVAL && errno != EOPNOTSUPP)
+          return err;
+    }
+-   return device->sync->wait(device->sync, handle, 1, abs_timeout_ns,
+-                             DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT, NULL /* first_signaled */);
++
++   /* No timeline ioctl (e.g. panfrost on Linux 5.4): a sync file export fails with EINVAL while
++    * the syncobj has no fence and never blocks, so poll it. The full WAIT_FOR_SUBMIT wait used
++    * before made every present spin until the GPU finished the frame. Only reached on kernels
++    * without timelines; sgpu (Xclipse) has them and takes the path above. */
++   while (1) {
++      int fd = -1;
++      if (device->sync->export_sync_file(device->sync, *handle, &fd) == 0) {
++         close(fd);
++         return 0;
++      }
++      if (errno != EINVAL && errno != ENOENT)
++         return -1;
++      if (os_time_get_nano() >= abs_timeout_ns) {
++         errno = ETIME;
++         return -1;
++      }
++      sched_yield();
++   }
+ }
+ 
+ static VkResult
+--- a/src/panfrost/vulkan/jm/panvk_queue.h
++++ b/src/panfrost/vulkan/jm/panvk_queue.h
+@@ -22,6 +22,15 @@
+    /* kbase: the next vertex/tiler atom has to wait for every fragment atom before it
+     * (PANVK_BATCH_WAIT_FRAG and HOLD_FRAG, from earlier batches and submissions). */
+    bool kbase_frag_wait;
++   /* DRM: a vertex/tiler job runs alongside earlier fragment jobs (gpu_queue_submit_impl).
++    * frag_sync[h] holds the last fragment-side job that used tiler heap h, [2] the last one
++    * without a heap; last_frag indexes the newest of them. vtc_sync is the newest vertex/tiler
++    * job. The newest job submitted always completes last, so last_sync (one of these) stands
++    * for all work so far; queue->sync gets a copy of it at the end of each submit. */
++   uint32_t frag_sync[3];
++   uint32_t vtc_sync;
++   uint32_t last_sync;
++   uint8_t last_frag;
+ };
+ 
+ VK_DEFINE_HANDLE_CASTS(panvk_gpu_queue, vk.base, VkQueue, VK_OBJECT_TYPE_QUEUE)
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -400,15 +400,37 @@
+       return;
+    }
+ 
++   /* Same order rules as the kbase chain: a vertex/tiler job waits for the fragment job that
++    * last used its tiler heap, so it runs while the previous batch's fragment job still does,
++    * and for all fragment work when a barrier, event, query or shared memory needs it, or when
++    * the batch has no heap or no fragment job (nothing records what those touch). Jobs of one
++    * slot run in submission order. Linux 5.4 panfrost makes every listed BO wait for the last
++    * job that listed it (implicit sync), so a vertex/tiler job followed by its own fragment job
++    * goes without a BO list: that fragment job lists them all and waits for it, which keeps
++    * them referenced until both are done. */
++   const bool has_heap = batch->tiler.heap_desc.gpu != 0;
++   const unsigned heap = has_heap ? batch->tiler_heap : 2;
++   if (batch->order & PANVK_BATCH_WAIT_FRAG)
++      queue->kbase_frag_wait = true;
++
+    if (batch->vtc_jc.first_job) {
++      const bool all_frags = queue->kbase_frag_wait || !has_heap ||
++                             !batch->frag_jc.first_job ||
++                             (batch->order & PANVK_BATCH_FRAG_ORDERED);
++      uint32_t vtc_in[nr_in_fences + 1];
++      memcpy(vtc_in, in_fences, nr_in_fences * sizeof(*vtc_in));
++      vtc_in[nr_in_fences] = queue->frag_sync[all_frags ? queue->last_frag : heap];
++      const bool own_bos = !batch->frag_jc.first_job;
+       struct drm_panfrost_submit submit = {
+-         .bo_handles = (uintptr_t)bos,
+-         .bo_handle_count = nr_bos,
+-         .in_syncs = (uintptr_t)in_fences,
+-         .in_sync_count = nr_in_fences,
+-         .out_sync = queue->sync,
++         .bo_handles = own_bos ? (uintptr_t)bos : 0,
++         .bo_handle_count = own_bos ? nr_bos : 0,
++         .in_syncs = (uintptr_t)vtc_in,
++         .in_sync_count = nr_in_fences + 1,
++         .out_sync = queue->vtc_sync,
+          .jc = batch->vtc_jc.first_job,
+       };
++      queue->kbase_frag_wait = false;
++      queue->last_sync = queue->vtc_sync;
+ 
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_PANFROST_SUBMIT, &submit);
+       assert(!ret);
+@@ -438,21 +460,27 @@
+    }
+ 
+    if (batch->frag_jc.first_job) {
++      /* After its own vertex/tiler job, or without one after the newest. */
++      uint32_t frag_in[nr_in_fences + 1];
++      memcpy(frag_in, in_fences, nr_in_fences * sizeof(*frag_in));
++      frag_in[nr_in_fences] = queue->vtc_sync;
+       struct drm_panfrost_submit submit = {
+          .bo_handles = (uintptr_t)bos,
+          .bo_handle_count = nr_bos,
+-         .out_sync = queue->sync,
++         .out_sync = queue->frag_sync[heap],
+          .jc = batch->frag_jc.first_job,
+          .requirements = PANFROST_JD_REQ_FS,
+       };
+ 
+       if (batch->vtc_jc.first_job) {
+-         submit.in_syncs = (uintptr_t)(&queue->sync);
++         submit.in_syncs = (uintptr_t)(&queue->vtc_sync);
+          submit.in_sync_count = 1;
+       } else {
+-         submit.in_syncs = (uintptr_t)in_fences;
+-         submit.in_sync_count = nr_in_fences;
++         submit.in_syncs = (uintptr_t)frag_in;
++         submit.in_sync_count = nr_in_fences + 1;
+       }
++      queue->last_frag = heap;
++      queue->last_sync = queue->frag_sync[heap];
+ 
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_PANFROST_SUBMIT, &submit);
+       assert(!ret);
+@@ -482,6 +510,9 @@
+    if (PANVK_DEBUG(TRACE))
+       pandecode_next_frame(dev->debug.decode_ctx);
+ 
++   if (batch->order & PANVK_BATCH_HOLD_FRAG)
++      queue->kbase_frag_wait = true;
++
+    batch->issued = true;
+ }
+ 
+@@ -492,19 +523,21 @@
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    ASSERTED int ret;
+ 
+-   if (!count)
+-      return;
+-
+    /* kbase: the submission already blocked until the GPU was done, so every signal is due
+     * now. (The DRM path below would "succeed" on the Exynos kernel without doing anything, and
+     * fail on a MediaTek one.) */
+    if (pan_kmod_dev_is_kbase(dev->kmod.dev)) {
+-      dev->vk.sync->signal(dev->vk.sync, syncobjs, count);
++      if (count)
++         dev->vk.sync->signal(dev->vk.sync, syncobjs, count);
+       return;
+    }
+ 
++   /* queue->sync (QueueWaitIdle, exit wait) follows the newest job too. */
++   if (!count && queue->last_sync == queue->sync)
++      return;
++
+    struct drm_syncobj_handle handle = {
+-      .handle = queue->sync,
++      .handle = queue->last_sync,
+       .flags = DRM_SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE,
+       .fd = -1,
+    };
+@@ -515,8 +548,10 @@
+ 
+    /* This legacy kernel lacks SYNCOBJ_TRANSFER. Reuse one exported fence
+     * for all targets instead of exporting and closing once per target. */
+-   for (uint32_t i = 0; i < count; i++) {
+-      handle.handle = syncobjs[i];
++   for (uint32_t i = 0; i <= count; i++) {
++      handle.handle = i < count ? syncobjs[i] : queue->sync;
++      if (handle.handle == queue->last_sync)
++         continue;
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle);
+       assert(!ret);
+    }
+@@ -582,6 +617,8 @@
+    unsigned nr_semaphores = submit->wait_count + 1;
+    uint32_t semaphores[nr_semaphores];
+ 
++   /* kbase only: on DRM the per-slot order and the queue's frag_sync/vtc_sync tracking replace
++    * a wait for all earlier work (panvk_queue_submit_batch). */
+    semaphores[0] = queue->sync;
+    for (unsigned i = 0; i < submit->wait_count; i++) {
+       assert(vk_sync_type_is_drm_syncobj(submit->waits[i].sync->type));
+@@ -677,8 +714,8 @@
+          unsigned max_wait_event_syncobjs = util_dynarray_num_elements(
+             &batch->event_ops, struct panvk_cmd_event_op);
+          uint32_t in_fences[nr_semaphores + max_wait_event_syncobjs];
+-         memcpy(in_fences, semaphores, nr_semaphores * sizeof(*in_fences));
+-         nr_in_fences += nr_semaphores;
++         memcpy(in_fences, semaphores + 1, (nr_semaphores - 1) * sizeof(*in_fences));
++         nr_in_fences += nr_semaphores - 1;
+ 
+          panvk_add_wait_event_syncobjs(batch, in_fences, &nr_in_fences);
+ 
+@@ -687,6 +724,10 @@
+ 
+          panvk_signal_event_syncobjs(queue, batch);
+       }
++      /* A barrier at the end of the command buffer reaches into the next one. */
++      if (cmdbuf->pending_frag_wait)
++         queue->kbase_frag_wait = true;
++
+       /* A later fence is safe for replay protection. Batch these with the
+        * submit's signals unless a replay above needs them published first. */
+       if (cmdbuf->done_syncobj)
+@@ -886,6 +927,20 @@
+       goto err_finish_queue;
+    }
+ 
++   for (unsigned i = 0; i < 4; i++) {
++      uint32_t *s = i < 3 ? &queue->frag_sync[i] : &queue->vtc_sync;
++      if (pan_kmod_sync_create(device->kmod.dev, DRM_SYNCOBJ_CREATE_SIGNALED, s)) {
++         for (unsigned j = 0; j < i; j++)
++            pan_kmod_sync_destroy(device->kmod.dev,
++                                  j < 3 ? queue->frag_sync[j] : queue->vtc_sync);
++         pan_kmod_sync_destroy(device->kmod.dev, queue->sync);
++         result = panvk_error(device, VK_ERROR_OUT_OF_HOST_MEMORY);
++         goto err_finish_queue;
++      }
++   }
++   queue->last_sync = queue->sync;
++   queue->last_frag = 2;
++
+    if (!pan_kmod_dev_is_kbase(device->kmod.dev))
+       exit_wait_register(device->kmod.dev->fd, queue->sync);
+ 
+@@ -912,6 +967,9 @@
+    if (!pan_kmod_dev_is_kbase(dev->kmod.dev))
+       exit_wait_unregister(dev->kmod.dev->fd, queue->sync);
+    pan_kmod_sync_destroy(dev->kmod.dev, queue->sync);
++   for (unsigned i = 0; i < 3; i++)
++      pan_kmod_sync_destroy(dev->kmod.dev, queue->frag_sync[i]);
++   pan_kmod_sync_destroy(dev->kmod.dev, queue->vtc_sync);
+    vk_free(&dev->vk.alloc, queue);
+ }
+ 
+@@ -942,7 +1000,7 @@
+       return vk_device_check_status(&dev->vk);
+    }
+ 
+-   ASSERTED int ret = pan_kmod_sync_wait(dev->kmod.dev, &queue->sync, 1,
++   ASSERTED int ret = pan_kmod_sync_wait(dev->kmod.dev, &queue->last_sync, 1,
+                                          INT64_MAX,
+                                          DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL, NULL);
+    assert(!ret);
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -159,10 +159,8 @@
+        * 289 MB stack per dispatch and a few dozen dispatches ran the phone out of memory. On
+        * kbase the batches share one per tiler heap, since only batches on different heaps run
+        * at once. A batch with no heap yet, or a stack too large to have twice, takes the first
+-       * and runs alone. The DRM path can overlap one batch's fragment job with the next
+-       * batch's vertex jobs in principle; the native JM submit path below
+-       * currently serializes whole batches through its queue fence. */
+-      if (pan_kmod_dev_is_kbase(phys_dev->kmod.dev)) {
++       * and runs alone. The DRM path overlaps batches the same way (jm/panvk_vX_gpu_queue.c). */
++      if (dev->tiler_heap[1]) {
+          const bool own =
+             batch->tiler.heap_desc.gpu && size <= PANVK_KBASE_SHARED_STACK_MAX;
+          const unsigned s = own ? batch->tiler_heap : 0;
+@@ -485,6 +483,8 @@
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
+    panvk_per_arch(cmd_close_batch)(cmdbuf);
++   /* A pass suspended at the end: its query availability goes last. */
++   panvk_per_arch(cmd_flush_query_avail)(cmdbuf);
+ 
+    panvk_pool_flush_maps(&cmdbuf->desc_pool);
+ 
+@@ -547,6 +547,8 @@
+    memset(&cmdbuf->tls_stack, 0, sizeof(cmdbuf->tls_stack));
+    cmdbuf->pending_frag_wait = false;
+    cmdbuf->next_tiler_heap = 0;
++   cmdbuf->in_render_pass = false;
++   util_dynarray_clear(&cmdbuf->pending_query_avail);
+    memset(&cmdbuf->state, 0, sizeof(cmdbuf->state));
+ }
+ 
+@@ -574,6 +576,7 @@
+ 
+    if (cmdbuf->done_syncobj)
+       pan_kmod_sync_destroy(dev->kmod.dev, cmdbuf->done_syncobj);
++   util_dynarray_fini(&cmdbuf->pending_query_avail);
+ 
+    panvk_pool_cleanup(&cmdbuf->desc_pool);
+    panvk_pool_cleanup(&cmdbuf->tls_pool);
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -740,9 +740,10 @@
+ #if PAN_ARCH <= 9
+    /* Separate BOs, not halves of one: a grow-on-fault heap is committed from its start up to the
+     * faulting page, so a second half would commit the whole first one. */
+-   for (unsigned i = 0; i < (pan_kmod_dev_is_kbase(device->kmod.dev) ? 2 : 1); i++) {
++   /* DRM: two halves of the 512 MiB one heap had, since Linux 5.4 gives a process 4 GiB of VA. */
++   for (unsigned i = 0; i < 2; i++) {
+       result = panvk_priv_bo_create(
+-         device, (pan_kmod_dev_is_kbase(device->kmod.dev) ? 128 : 512) * 1024 * 1024,
++         device, (pan_kmod_dev_is_kbase(device->kmod.dev) ? 128 : 256) * 1024 * 1024,
+          PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT,
+          VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->tiler_heap[i]);
+       if (result != VK_SUCCESS)
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -79,9 +79,8 @@
+       struct pan_kmod_allocator allocator;
+    } kmod;
+ 
+-   /* JM tiler heaps. kbase gets two, and batches take turns (tiler_heap_next): a vertex/tiler
+-    * job may then run while the previous batch's fragment job still reads the other one. The DRM
+-    * path has [0] only. */
++   /* JM tiler heaps. Batches take turns (tiler_heap_next): a vertex/tiler job may then run
++    * while the previous batch's fragment job still reads the other one. */
+    struct panvk_priv_bo *tiler_heap[2];
+    unsigned tiler_heap_next;
+    struct panvk_priv_bo *sample_positions;
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_query.c
+@@ -241,6 +241,20 @@
+    const bool xfb = pool->vk.query_type == VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT;
+    assert(xfb || index == 0);
+ 
++   /* Inside a render pass: stop counting for the draws that follow and mark the query available
++    * after the pass (cmd_flush_query_avail), instead of splitting the pass here. Games end
++    * hundreds of occlusion queries per frame, each split cost a fragment job that reloads and
++    * stores every attachment. */
++   if (pool->vk.query_type == VK_QUERY_TYPE_OCCLUSION && cmd->in_render_pass &&
++       cmd->cur_batch) {
++      cmd->state.gfx.occlusion_query.ptr = 0;
++      cmd->state.gfx.occlusion_query.mode = MALI_OCCLUSION_MODE_DISABLED;
++      gfx_state_set_dirty(cmd, OQ);
++      util_dynarray_append(&cmd->pending_query_avail,
++                           panvk_query_available_dev_addr(pool, query));
++      return;
++   }
++
+    bool end_sync = cmd->cur_batch != NULL;
+ 
+    /* Close to ensure we are sync and flush caches */
+@@ -250,6 +264,9 @@
+    bool had_batch;
+    struct panvk_batch *batch = open_batch(cmd, &had_batch);
+    had_batch |= end_sync;
++   /* The availability write must follow the fragment jobs that counted, also when this batch
++    * goes on with draws of the pass (secondary command buffers). */
++   batch->order |= PANVK_BATCH_WAIT_FRAG;
+ 
+    /* The capture scans ran in earlier batches: copy their totals and set availability. */
+    if (xfb) {
+@@ -343,3 +360,19 @@
+    panvk_meta_copy_query_pool_results(cmd, pool, firstQuery, queryCount,
+                                       dst_addr, stride, flags);
+ }
++
++void
++panvk_per_arch(cmd_flush_query_avail)(struct panvk_cmd_buffer *cmd)
++{
++   if (!util_dynarray_num_elements(&cmd->pending_query_avail, uint64_t))
++      return;
++
++   assert(!cmd->cur_batch);
++   struct panvk_batch *batch = panvk_per_arch(cmd_open_batch)(cmd);
++   /* After every fragment job of the pass. */
++   batch->order |= PANVK_BATCH_WAIT_FRAG;
++   util_dynarray_foreach(&cmd->pending_query_avail, uint64_t, addr)
++      panvk_emit_write_job(cmd, batch, MALI_WRITE_VALUE_TYPE_IMMEDIATE_32, *addr, 1);
++   util_dynarray_clear(&cmd->pending_query_avail);
++   panvk_per_arch(cmd_close_batch)(cmd);
++}
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -3324,6 +3324,7 @@
+ 
+    if (!cmdbuf->cur_batch)
+       panvk_per_arch(cmd_open_batch)(cmdbuf);
++   cmdbuf->in_render_pass = true;
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -3348,6 +3349,8 @@
+ 
+       panvk_per_arch(cmd_close_batch)(cmdbuf);
+       cmdbuf->cur_batch = NULL;
++      cmdbuf->in_render_pass = false;
++      panvk_per_arch(cmd_flush_query_avail)(cmdbuf);
+       panvk_per_arch(cmd_meta_resolve_attachments)(cmdbuf);
+    }
+ }
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -170,6 +170,13 @@
+    /* kbase: the tiler heap of the next batch, plus one (0: take the device's turn). */
+    uint8_t next_tiler_heap;
+ 
++   /* Between vkCmdBeginRendering and the vkCmdEndRendering that does not suspend. */
++   bool in_render_pass;
++   /* Availability words of occlusion queries ended inside the current render pass. A batch of
++    * their own writes them once the pass has ended (cmd_flush_query_avail), so ending a query
++    * does not split the pass into two fragment jobs. */
++   struct util_dynarray pending_query_avail;
++
+    struct {
+       struct panvk_cmd_graphics_state gfx;
+       struct panvk_cmd_compute_state compute;
+@@ -247,6 +254,8 @@
+ struct panvk_batch *
+    panvk_per_arch(cmd_open_batch)(struct panvk_cmd_buffer *cmdbuf);
+ 
++void panvk_per_arch(cmd_flush_query_avail)(struct panvk_cmd_buffer *cmdbuf);
++
+ void panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf);
+ 
+ #if PAN_ARCH < 9
+--- a/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_v9_cmd_draw.c
+@@ -2499,6 +2499,7 @@
+ 
+    if (!cmdbuf->cur_batch)
+       panvk_per_arch(cmd_open_batch)(cmdbuf);
++   cmdbuf->in_render_pass = true;
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -2521,6 +2522,8 @@
+ 
+       panvk_per_arch(cmd_close_batch)(cmdbuf);
+       cmdbuf->cur_batch = NULL;
++      cmdbuf->in_render_pass = false;
++      panvk_per_arch(cmd_flush_query_avail)(cmdbuf);
+       panvk_per_arch(cmd_meta_resolve_attachments)(cmdbuf);
+    }
+ }

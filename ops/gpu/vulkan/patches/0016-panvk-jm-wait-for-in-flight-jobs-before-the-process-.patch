@@ -1,0 +1,234 @@
+From 7260e1e32a5354e7c7a8ca8397abd4a1079df01c Mon Sep 17 00:00:00 2001
+From: t2s <t2s@invalid>
+Date: Wed, 18 Nov 2026 12:40:00 +0100
+Subject: [PATCH 16/20] panvk/jm: wait for in-flight jobs before the process
+ exits
+
+The 5.4 panfrost backport frees a process' GPU page tables in
+panfrost_postclose() as soon as the scheduler entities are drained, while
+the last jobs can still run on the hardware. Those jobs then fault
+(TRANSLATION_FAULT_LEVEL2 at random VAs), take a 500 ms timeout each, and
+cleaning them up uses the freed MMU context: lost fences that freeze the
+compositor, and a kernel panic in the job timeout path was seen. A GTK app
+on Vulkan stopped by a signal (logout, kill, a test timeout) hit this on
+every stop.
+
+Before the process goes away, wait at most 10 s for the last job of every
+queue (one DRM_IOCTL_SYNCOBJ_WAIT each, async signal safe):
+- in a handler for SIGINT, SIGTERM and SIGHUP, installed only when the
+  application left them at their default action (SA_RESETHAND |
+  SA_NODEFER), which then re-raises the signal;
+- in a library destructor, which runs in exit().
+From then on new submits from other threads block, so the queues drain
+(GTK iconscroll queued 2-3 s of jobs at times, longer than the first 2 s
+limit). Only the process that created the queues waits (fork).
+SIGKILL, crashes and _exit() are not covered; the kernel side is fixed by
+backporting upstream 7fdc48cc63a3.
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 162 +++++++++++++++++++-
+ 1 file changed, 160 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index a3bf821..8c2f848 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -29,6 +29,14 @@
+ 
+ #include "drm-uapi/panfrost_drm.h"
+ 
++#include <signal.h>
++#include <unistd.h>
++#include <sys/ioctl.h>
++#include <time.h>
++#include "util/u_atomic.h"
++#include "util/u_call_once.h"
++#include "util/macros.h"
++
+ static void
+ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+                          struct panvk_cmd_buffer *cmdbuf,
+@@ -252,8 +260,8 @@ panvk_signal_event_syncobjs(struct panvk_gpu_queue *queue,
+    }
+ }
+ 
+-VkResult
+-panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_submit *submit)
++static VkResult
++gpu_queue_submit_impl(struct vk_queue *vk_queue, struct vk_queue_submit *submit)
+ {
+    struct panvk_gpu_queue *queue = container_of(vk_queue, struct panvk_gpu_queue, vk);
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+@@ -377,6 +385,153 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+    return VK_SUCCESS;
+ }
+ 
++/* The panfrost kernel driver (5.4 backport) frees a process' GPU page tables
++ * when its DRM file is released, as soon as the scheduler queues are drained
++ * but while the last jobs can still be running: they fault, and cleaning them
++ * up touches the freed context (lost fences, kernel panics). A process that
++ * exits with GPU work in flight hits this, e.g. on logout or when an app is
++ * stopped from a shell. So before the process goes away, wait (at most 10 s)
++ * for the last job of every queue:
++ * - from a handler for SIGINT, SIGTERM and SIGHUP, installed only if the
++ *   application left them at their default action, which then re-raises;
++ * - from a library destructor, which runs in exit().
++ * New submits from other threads block from then on, so the queues drain.
++ * SIGKILL, crashes and _exit() are not covered; the kernel side is fixed by
++ * backporting upstream 7fdc48cc63a3. */
++#define PANVK_EXIT_WAIT_SLOTS 16
++#define PANVK_EXIT_WAIT_NS 10000000000ll
++
++static struct {
++   int fd;
++   uint32_t sync;
++} exit_wait_queues[PANVK_EXIT_WAIT_SLOTS];
++static int exit_wait_pid;
++static int exit_wait_dying;
++static int exit_wait_busy;
++static util_once_flag exit_wait_once = UTIL_ONCE_FLAG_INIT;
++
++static int64_t
++exit_wait_now(void)
++{
++   struct timespec now;
++   clock_gettime(CLOCK_MONOTONIC, &now);
++   return (int64_t)now.tv_sec * 1000000000ll + now.tv_nsec;
++}
++
++/* Async-signal-safe: atomics, nanosleep and one ioctl per queue. */
++static void
++exit_wait_all(void)
++{
++   if (p_atomic_read(&exit_wait_pid) != getpid())
++      return;
++
++   p_atomic_set(&exit_wait_dying, 1);
++
++   int64_t deadline = exit_wait_now() + PANVK_EXIT_WAIT_NS;
++
++   /* Let submits that already passed the check reach the kernel (bounded:
++    * the interrupted thread may be one of them). */
++   for (unsigned i = 0; i < 100 && p_atomic_read(&exit_wait_busy); i++) {
++      struct timespec ms = {.tv_nsec = 1000000};
++      nanosleep(&ms, NULL);
++   }
++
++   for (unsigned i = 0; i < PANVK_EXIT_WAIT_SLOTS; i++) {
++      int fd = p_atomic_read(&exit_wait_queues[i].fd);
++      uint32_t sync = p_atomic_read(&exit_wait_queues[i].sync);
++      if (fd <= 0 || !sync)
++         continue;
++
++      struct drm_syncobj_wait wait = {
++         .handles = (uintptr_t)&sync,
++         .count_handles = 1,
++         .timeout_nsec = deadline,
++      };
++      ioctl(fd, DRM_IOCTL_SYNCOBJ_WAIT, &wait);
++   }
++}
++
++static void
++exit_wait_handler(int sig)
++{
++   exit_wait_all();
++
++   /* SA_RESETHAND restored the default action, SA_NODEFER lets it run. */
++   raise(sig);
++}
++
++static void __attribute__((destructor))
++exit_wait_destructor(void)
++{
++   exit_wait_all();
++}
++
++static void
++exit_wait_install(void)
++{
++   static const int sigs[] = {SIGINT, SIGTERM, SIGHUP};
++
++   for (unsigned i = 0; i < ARRAY_SIZE(sigs); i++) {
++      struct sigaction old;
++      if (sigaction(sigs[i], NULL, &old) || old.sa_handler != SIG_DFL ||
++          (old.sa_flags & SA_SIGINFO))
++         continue;
++
++      struct sigaction sa = {
++         .sa_handler = exit_wait_handler,
++         .sa_flags = SA_RESETHAND | SA_NODEFER | SA_RESTART,
++      };
++      sigemptyset(&sa.sa_mask);
++      sigaction(sigs[i], &sa, NULL);
++   }
++}
++
++static void
++exit_wait_register(int fd, uint32_t sync)
++{
++   util_call_once(&exit_wait_once, exit_wait_install);
++
++   /* A forked child must not wait on its parent's queues. */
++   p_atomic_set(&exit_wait_pid, getpid());
++
++   for (unsigned i = 0; i < PANVK_EXIT_WAIT_SLOTS; i++) {
++      if (p_atomic_cmpxchg(&exit_wait_queues[i].fd, 0, fd) == 0) {
++         p_atomic_set(&exit_wait_queues[i].sync, sync);
++         return;
++      }
++   }
++}
++
++static void
++exit_wait_unregister(int fd, uint32_t sync)
++{
++   for (unsigned i = 0; i < PANVK_EXIT_WAIT_SLOTS; i++) {
++      if (p_atomic_read(&exit_wait_queues[i].fd) == fd &&
++          p_atomic_read(&exit_wait_queues[i].sync) == sync) {
++         p_atomic_set(&exit_wait_queues[i].sync, 0);
++         p_atomic_set(&exit_wait_queues[i].fd, 0);
++         return;
++      }
++   }
++}
++
++VkResult
++panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue,
++                                 struct vk_queue_submit *submit)
++{
++   p_atomic_inc(&exit_wait_busy);
++   if (p_atomic_read(&exit_wait_dying)) {
++      /* The process is exiting: keep the queues drained until it is gone. */
++      p_atomic_dec(&exit_wait_busy);
++      for (;;)
++         pause();
++   }
++
++   VkResult result = gpu_queue_submit_impl(vk_queue, submit);
++   p_atomic_dec(&exit_wait_busy);
++   return result;
++}
++
+ VkResult
+ panvk_per_arch(create_gpu_queue)(struct panvk_device *device,
+                                  const VkDeviceQueueCreateInfo *create_info,
+@@ -410,6 +565,8 @@ panvk_per_arch(create_gpu_queue)(struct panvk_device *device,
+       goto err_finish_queue;
+    }
+ 
++   exit_wait_register(device->drm_fd, queue->sync);
++
+    queue->vk.driver_submit = panvk_per_arch(gpu_queue_submit);
+    *out_queue = &queue->vk;
+    return VK_SUCCESS;
+@@ -428,6 +585,7 @@ void panvk_per_arch(destroy_gpu_queue)(struct vk_queue *vk_queue)
+    struct panvk_device *dev = to_panvk_device(vk_queue->base.device);
+ 
+    vk_queue_finish(&queue->vk);
++   exit_wait_unregister(dev->drm_fd, queue->sync);
+    drmSyncobjDestroy(dev->drm_fd, queue->sync);
+    vk_free(&dev->vk.alloc, queue);
+ }
+-- 
+2.56.1
+
