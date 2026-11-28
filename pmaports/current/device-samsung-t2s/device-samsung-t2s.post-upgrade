@@ -1,4 +1,6 @@
 #!/bin/sh
+# charge-only mode when the bootloader starts the phone from the charger
+rc-update -q add t2s-lpm sysinit
 rc-update -q add t2s-display default
 rc-update -q add t2s-touch default
 rc-update -q add t2s-bluetooth default

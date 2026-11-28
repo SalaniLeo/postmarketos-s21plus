@@ -65,7 +65,8 @@ start() {
 stop() {
 	ebegin "Stopping the t2s_drm display"
 	zero_copy_off
-	modprobe -r t2s_drm
+	# rmmod, not modprobe -r: that also unloads dpu, whose remove path panics
+	rmmod t2s_drm
 	ret=$?
 	disp_floor 0
 	eend $ret

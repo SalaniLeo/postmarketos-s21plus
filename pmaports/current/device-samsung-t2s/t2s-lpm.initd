@@ -1,0 +1,58 @@
+#!/sbin/openrc-run
+# Charge-only mode. When the phone is off and a charger is plugged in, Samsung's bootloader
+# starts the kernel with lpcharge=1 (Android shows its charging screen). Hold the boot here
+# (sysinit runs serially) until power is pressed, or power off when the charger is removed.
+
+description="Charge-only mode for charger-started boots"
+
+depend() {
+	need udev
+	after udev-settle
+}
+
+charger_online() {
+	for s in ac usb wireless; do
+		[ "$(cat /sys/class/power_supply/$s/online 2>/dev/null)" = 1 ] && return 0
+	done
+	# drivers not up yet: assume plugged
+	[ -e /sys/class/power_supply/ac ] || return 0
+	return 1
+}
+
+watch_key() {
+	while :; do
+		set -- $(dd if="$1" bs=24 count=1 2>/dev/null | od -An -tu2)
+		# input_event on arm64: 16-byte timeval, then type, code, value
+		if [ "$9" = 1 ] && [ "${10}" = 116 ] && [ "${11}" = 1 ]; then
+			echo "${10}" > /run/t2s-lpm.go
+			return
+		fi
+	done
+}
+
+start() {
+	[ "$(cat /sys/module/sec_mparam/parameters/lpcharge 2>/dev/null)" = 1 ] || return 0
+	rm -f /run/t2s-lpm.go
+	pids=
+	for e in /sys/class/input/event*; do
+		if [ "$(cat $e/device/name 2>/dev/null)" = sec-pmic-key ]; then
+			watch_key /dev/input/${e##*/} &
+			pids="$pids $!"
+		fi
+	done
+	ebegin "Charge-only mode: press power to boot"
+	echo "t2s-lpm: charge-only mode, key watchers:$pids" > /dev/kmsg
+	off=0
+	while [ ! -e /run/t2s-lpm.go ]; do
+		sleep 1
+		if charger_online; then off=0; else off=$((off+1)); fi
+		if [ $off -ge 3 ]; then
+			echo "t2s-lpm: charger removed, powering off" > /dev/kmsg
+			sync
+			poweroff -f
+		fi
+	done
+	kill $pids 2>/dev/null
+	echo "t2s-lpm: key $(cat /run/t2s-lpm.go) pressed, booting" > /dev/kmsg
+	eend 0
+}
